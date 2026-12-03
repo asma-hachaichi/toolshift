@@ -34,9 +34,25 @@ toolshift calibrate --config toolshift.yaml --snapshot main.json   # noise floor
 toolshift run --config toolshift.yaml --base main.json --head pr.json
 ```
 
-`run` and `calibrate` call the Claude API. They read credentials from `ANTHROPIC_API_KEY` or
-an `ant auth login` profile, print how many model runs they plan, and refuse to go over
-`--max-runs` (400 by default).
+`run` and `calibrate` print how many model runs they plan and refuse to go over `--max-runs`
+(400 by default).
+
+## Two ways to call the model
+
+| `--backend` | Needs | Good for |
+| --- | --- | --- |
+| `api` (default) | `ANTHROPIC_API_KEY` or an `ant auth login` profile | CI, speed, exact control of model and effort |
+| `claude-code` | Claude Code installed and logged in | Local runs with no API key; seeing tools the way Claude Code users see them |
+
+With `claude-code`, each run is a headless `claude -p` session. It connects to a stand-in
+MCP server that serves the snapshot's exact tools and instructions, so your real server never
+runs. toolshift stops each session as soon as the model makes its pick. Runs count against
+your Claude plan's usage, take a few seconds each, and can shift when Claude Code updates, so
+the report names the Claude Code version. Never compare results from the two backends with
+each other: both sides of one run always use the same backend.
+
+Set `server.name` in the suite to the name your users install the server under, so Claude
+Code shows the tools as `mcp__<name>__<tool>`, the way they see them.
 
 ## The suite file
 

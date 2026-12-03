@@ -12,7 +12,7 @@ import pytest
 from toolshift import cli, report, snapshot, stats
 from toolshift import suite as suite_mod
 from toolshift.diff import diff
-from toolshift.runner import run_cases, run_once
+from toolshift.runner import ApiBackend, run_cases, run_once
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "datalint" / "toolshift.yaml"
 
@@ -219,8 +219,8 @@ def test_a_reworded_tool_is_flagged_in_the_report(tmp_path):
         return loads_then_picks("find_duplicates" if good else "check_missing")(request)
 
     llm = ScriptedModel(by_description)
-    base = asyncio.run(run_cases(llm, suite, suite.cases, base_snap, repeats=5))
-    head = asyncio.run(run_cases(llm, suite, suite.cases, head_snap, repeats=5))
+    base = asyncio.run(run_cases(ApiBackend(llm), suite, suite.cases, base_snap, repeats=5))
+    head = asyncio.run(run_cases(ApiBackend(llm), suite, suite.cases, head_snap, repeats=5))
     rows = stats.compare(suite.cases, base, head)
     assert rows[0].verdict == stats.CHANGED and rows[0].base_k == 30 and rows[0].head_k == 0
     text = report.render(suite, diff(base_snap, head_snap), suite.cases, rows, base, head)

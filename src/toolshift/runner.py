@@ -44,7 +44,7 @@ class RunResult:
         return self.picks[0] if self.picks else "(no tool)"
 
 
-def _stub_reply(replies: list[StubReply], args: dict) -> tuple[str, bool]:
+def stub_reply(replies: list[StubReply], args: dict) -> tuple[str, bool]:
     for reply in replies:
         if reply.matches(args):
             return reply.render(args), False
@@ -103,7 +103,7 @@ async def run_once(llm: Any, suite: Suite, case: Case, tools: list[dict],
             # Only setup tools were called: answer them all in one message, then go on.
             results = []
             for call in calls:
-                text, is_error = _stub_reply(stubs[call.name], dict(call.input))
+                text, is_error = stub_reply(stubs[call.name], dict(call.input))
                 results.append({"type": "tool_result", "tool_use_id": call.id,
                                 "content": text, "is_error": is_error})
             messages.append({"role": "user", "content": results})
@@ -116,16 +116,31 @@ async def run_once(llm: Any, suite: Suite, case: Case, tools: list[dict],
     return run
 
 
-async def run_cases(llm: Any, suite: Suite, cases: list[Case], snapshot: dict, repeats: int,
+class ApiBackend:
+    """Calls the Claude Messages API directly. Needs an API key; the default, and the one for CI."""
+
+    name = "api"
+
+    def __init__(self, llm: Any):
+        self.llm = llm  # an anthropic.AsyncAnthropic client, or a test double
+
+    async def run(self, suite: Suite, case: Case, snapshot: dict) -> RunResult:
+        return await run_once(self.llm, suite, case, model_tools(snapshot),
+                              system_prompt(snapshot, suite.system_prompt))
+
+
+async def run_cases(backend: Any, suite: Suite, cases: list[Case], snapshot: dict, repeats: int,
                     concurrency: int = 8) -> dict[str, list[RunResult]]:
-    """Every case `repeats` times against one snapshot's tools, at most `concurrency` at once."""
-    tools = model_tools(snapshot)
-    system = system_prompt(snapshot, suite.system_prompt)
+    """Every case `repeats` times against one snapshot's tools, at most `concurrency` at once.
+
+    `backend` has `async run(suite, case, snapshot) -> RunResult`: ApiBackend, or
+    ClaudeCodeBackend from `toolshift.claude_code`.
+    """
     gate = asyncio.Semaphore(concurrency)
 
     async def one(case: Case) -> RunResult:
         async with gate:
-            return await run_once(llm, suite, case, tools, system)
+            return await backend.run(suite, case, snapshot)
 
     jobs = [one(case) for case in cases for _ in range(repeats)]
     results: dict[str, list[RunResult]] = {case.id: [] for case in cases}

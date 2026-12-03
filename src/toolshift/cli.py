@@ -27,6 +27,24 @@ def _client():
     return anthropic.AsyncAnthropic(max_retries=4)
 
 
+def _backend(args, suite):
+    """The backend and its label for the report. Both sides of a comparison use the same one."""
+    if args.backend == "claude-code":
+        from .claude_code import ClaudeCodeBackend
+
+        backend = ClaudeCodeBackend(server_name=suite.server_name)
+        print(f"Backend: headless Claude Code ({backend.version}), on your Claude login.",
+              file=sys.stderr)
+        return backend, f"Claude Code {backend.version}"
+    from .runner import ApiBackend
+
+    return ApiBackend(_client()), "Claude API"
+
+
+def _concurrency(args) -> int:
+    return args.concurrency or (4 if args.backend == "claude-code" else 8)
+
+
 def _cmd_snapshot(args) -> int:
     suite = suite_mod.load(args.config)
     cwd = Path(args.server_dir).resolve() if args.server_dir else suite.path.parent
@@ -77,15 +95,16 @@ def _cmd_run(args) -> int:
     if _plan(len(cases), repeats, 2, args.max_runs) < 0:
         return 2
 
+    backend, label = _backend(args, suite)
+
     async def both():
-        llm = _client()
-        base = await run_cases(llm, suite, cases, base_snap, repeats, args.concurrency)
-        head = await run_cases(llm, suite, cases, head_snap, repeats, args.concurrency)
+        base = await run_cases(backend, suite, cases, base_snap, repeats, _concurrency(args))
+        head = await run_cases(backend, suite, cases, head_snap, repeats, _concurrency(args))
         return base, head
 
     base, head = asyncio.run(both())
     rows = stats.compare(cases, base, head, args.min_effect)
-    text = report.render(suite, change, cases, rows, base, head)
+    text = report.render(suite, change, cases, rows, base, head, backend=label)
     return _finish(text, args, {"rows": [asdict(r) for r in rows], "base": _runs(base),
                                 "head": _runs(head)})
 
@@ -99,15 +118,17 @@ def _cmd_calibrate(args) -> int:
     if _plan(len(cases), repeats, 2, args.max_runs) < 0:
         return 2
 
+    backend, label = _backend(args, suite)
+
     async def twice():
-        llm = _client()
-        first = await run_cases(llm, suite, cases, snap, repeats, args.concurrency)
-        second = await run_cases(llm, suite, cases, snap, repeats, args.concurrency)
+        first = await run_cases(backend, suite, cases, snap, repeats, _concurrency(args))
+        second = await run_cases(backend, suite, cases, snap, repeats, _concurrency(args))
         return first, second
 
     first, second = asyncio.run(twice())
     rows = stats.compare(cases, first, second, args.min_effect)
-    text = report.render(suite, None, cases, rows, first, second, title="toolshift calibrate")
+    text = report.render(suite, None, cases, rows, first, second, title="toolshift calibrate",
+                         backend=label)
     flagged = sum(r.verdict == stats.CHANGED for r in rows)
     text += (f"\nNoise floor: {flagged} of {len(rows)} groups flagged with no change at all. "
              + ("Good: the suite is quiet enough to trust." if not flagged else
@@ -145,7 +166,11 @@ def main(argv: list[str] | None = None) -> int:
         else:
             p.add_argument("--snapshot", required=True)
         p.add_argument("--repeats", type=int, help="runs per case per side (default: the suite's)")
-        p.add_argument("--concurrency", type=int, default=8)
+        p.add_argument("--backend", choices=["api", "claude-code"], default="api",
+                       help="api: Claude API with a key (default). claude-code: headless "
+                            "Claude Code on your own login, no key needed")
+        p.add_argument("--concurrency", type=int,
+                       help="runs at once (default: 8 for api, 4 for claude-code)")
         p.add_argument("--max-runs", type=int, default=400, help="refuse to plan more runs than this")
         p.add_argument("--min-effect", type=float, default=stats.MIN_EFFECT)
         p.add_argument("--json", help="also write full results to this file")

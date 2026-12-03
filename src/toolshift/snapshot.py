@@ -19,7 +19,9 @@ FIELDS = ("name", "title", "description", "input_schema", "annotations")
 
 def tool_dict(tool: Any) -> dict:
     """One tool from `tools/list`, reduced to the fields a model reads."""
-    raw = tool if isinstance(tool, dict) else tool.model_dump(mode="json", exclude_none=True)
+    # by_alias: the protocol's own spelling (readOnlyHint), as the server sent it
+    raw = tool if isinstance(tool, dict) else tool.model_dump(mode="json", by_alias=True,
+                                                              exclude_none=True)
     if "inputSchema" in raw and "input_schema" not in raw:  # wire spelling
         raw = {**raw, "input_schema": raw["inputSchema"]}
     return {key: raw[key] for key in FIELDS if raw.get(key) not in (None, {}, "")}

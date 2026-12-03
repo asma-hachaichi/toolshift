@@ -88,6 +88,7 @@ class Suite:
     max_turns: int
     stubs: dict[str, list[StubReply]]
     cases: list[Case]
+    server_name: str = "toolshift"  # what Claude Code calls the server: mcp__<name>__<tool>
 
     def stubs_for(self, case: Case) -> dict[str, list[StubReply]]:
         """Suite-wide stubs, with the case's own replies tried first."""
@@ -161,6 +162,10 @@ def load(path: str | Path) -> Suite:
             raise _fail("server", "HTTP servers arrive in v0.2; use `command` for now.")
         raise _fail("server", "give the `command` that starts the MCP server.")
 
+    server_name = str(server.get("name", "toolshift"))
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", server_name):
+        raise _fail("server.name", "use letters, digits, - and _ only.")
+
     effort = str(data.get("effort", "medium"))
     if effort not in EFFORTS:
         raise _fail("effort", f"must be one of {', '.join(sorted(EFFORTS))}.")
@@ -206,6 +211,7 @@ def load(path: str | Path) -> Suite:
         max_turns=int(data.get("max_turns", 3)),
         stubs=_stubs(data.get("stubs"), base, "stubs"),
         cases=cases,
+        server_name=server_name,
     )
 
 

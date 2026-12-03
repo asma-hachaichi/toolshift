@@ -25,7 +25,7 @@ def _all_runs(*sides: dict[str, list[RunResult]]) -> list[RunResult]:
 
 def render(suite: Suite, change: ToolDiff | None, cases: list[Case], rows: list[Row],
            base: dict[str, list[RunResult]], head: dict[str, list[RunResult]],
-           title: str = "toolshift") -> str:
+           title: str = "toolshift", backend: str = "Claude API") -> str:
     changed = [r for r in rows if r.verdict == CHANGED]
     if changed:
         headline = f"{len(changed)} tool group{'s' if len(changed) > 1 else ''} changed behavior"
@@ -73,6 +73,7 @@ def render(suite: Suite, change: ToolDiff | None, cases: list[Case], rows: list[
     lines += [""]
     if change is not None:
         lines.append("Changed tools: " + ("; ".join(change.describe()) or "none"))
-    lines.append(f"{suite.model} · effort {suite.effort} · {len(runs)} runs · "
-                 f"{tokens_in:,} input tokens ({cached:,} from cache) · {tokens_out:,} output tokens")
+    tokens = (f"{tokens_in:,} input tokens ({cached:,} from cache) · {tokens_out:,} output tokens"
+              if tokens_in or tokens_out else "token counts not reported")
+    lines.append(f"{suite.model} · effort {suite.effort} · {backend} · {len(runs)} runs · {tokens}")
     return "\n".join(lines) + "\n"

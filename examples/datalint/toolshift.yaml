@@ -7,6 +7,7 @@
 # real server on datalint's example files, and the model's pick is the first check it runs.
 
 server:
+  name: datalint            # Claude Code shows the tools as mcp__datalint__<tool>
   command: ["python", "-m", "datalint_mcp"]
   env: { DATALINT_ROOTS: "." }
 model: claude-opus-5-5
