@@ -18,15 +18,16 @@ tells you which tools now get picked more or less often, with a margin of error.
    you list under `stubs` get a canned reply so the model moves past them, and the first call
    to any other tool is recorded as the model's pick.
 4. **Compare** pass rates per expected tool. A change is flagged only when the 95% interval
-   for the difference leaves out zero and is at least 10 points from it. Each tool group
-   gets one of four verdicts:
+   for the difference leaves out zero and the measured move is at least 10 points. Each tool
+   group gets one of five verdicts:
 
    | Verdict | Means |
    | --- | --- |
-   | Changed | The pick rate really moved, by 10 points or more. |
+   | Changed | The pick rate moved by 10 points or more, and it is not noise. |
+   | Shifted between tools | Still passing, but where a prompt accepts several tools, the model now favors a different one. |
+   | Not enough data | The rate moved by 10 points or more, but it could still be noise. |
+   | No sign of change | The rate moved less than 10 points, with too few runs to rule out a move as big as the margin shown. |
    | No real change | Any move is surely under 10 points. Needs about 35 runs per side. |
-   | No sign of change | The rates match, but too few runs to rule out a move as big as the margin shown. |
-   | Not enough data | The rates moved by 10 points or more, but not surely enough to call it. |
 
 ## Quick start
 

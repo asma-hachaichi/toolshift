@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from .diff import ToolDiff
 from .runner import RunResult
-from .stats import CHANGED, QUIET, UNCLEAR, Row
+from .stats import CHANGED, FLAGGED, QUIET, UNCLEAR, Row
 from .suite import Case, Suite
 
 
@@ -26,7 +26,7 @@ def _all_runs(*sides: dict[str, list[RunResult]]) -> list[RunResult]:
 def render(suite: Suite, change: ToolDiff | None, cases: list[Case], rows: list[Row],
            base: dict[str, list[RunResult]], head: dict[str, list[RunResult]],
            title: str = "toolshift", backend: str = "Claude API") -> str:
-    changed = [r for r in rows if r.verdict == CHANGED]
+    changed = [r for r in rows if r.verdict in FLAGGED]
     unclear = [r for r in rows if r.verdict == UNCLEAR]
     if changed:
         headline = f"{len(changed)} tool group{'s' if len(changed) > 1 else ''} changed behavior"
@@ -54,11 +54,22 @@ def render(suite: Suite, change: ToolDiff | None, cases: list[Case], rows: list[
             lines.append(f"- {move.case}: {move.base_k}/{move.base_n} → "
                          f"{move.head_k}/{move.head_n}; now picks {picks}")
 
+    shifted = [shift for row in rows for shift in row.shifts]
+    if shifted:
+        lines += ["", "Picks moved between tools these prompts accept (each still passes, "
+                      "but the model now favors a different tool):", ""]
+        by_case: dict[str, list] = {}
+        for shift in shifted:
+            by_case.setdefault(shift.case, []).append(shift)
+        for case, shifts in by_case.items():
+            lines.append(f"- {case}: " + ", ".join(
+                f"{s.tool} {s.base_k}/{s.base_n} → {s.head_k}/{s.head_n}" for s in shifts))
+
     quiet = [r for r in rows if r.verdict == QUIET]
     if quiet:
         widest = max(quiet, key=lambda r: r.high - r.low)
-        lines += ["", f"No sign of change: the pick rates match, but with this few runs a shift "
-                      f"up to the margin shown (as much as {_pts(widest).split(' ', 1)[1]}"
+        lines += ["", f"No sign of change: the pick rates moved less than 10 points, but with this "
+                      f"few runs a shift up to the margin shown (as much as {_pts(widest).split(' ', 1)[1]}"
                       f" for {widest.group}) could still hide. Raise --repeats to tighten it."]
 
     apart = [c for c in cases if c.holdout or not c.reviewed]

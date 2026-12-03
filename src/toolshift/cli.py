@@ -139,7 +139,7 @@ def _cmd_calibrate(args) -> int:
     rows = stats.compare(cases, first, second, args.min_effect)
     text = report.render(suite, None, cases, rows, first, second, title="toolshift calibrate",
                          backend=label)
-    flagged = sum(r.verdict == stats.CHANGED for r in rows)
+    flagged = sum(r.verdict in stats.FLAGGED for r in rows)
     text += (f"\nNoise floor: {flagged} of {len(rows)} groups flagged with no change at all. "
              + ("Good: the suite is quiet enough to trust." if not flagged else
                 "Add cases or repeats before trusting a real run."))

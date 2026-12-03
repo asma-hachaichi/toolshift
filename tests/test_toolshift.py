@@ -109,6 +109,9 @@ def test_verdicts():
     assert stats.verdict(*stats.newcombe(15, 15, 15, 15)) == stats.QUIET
     assert stats.verdict(*stats.newcombe(27, 30, 28, 30)) == stats.QUIET
     assert stats.verdict(*stats.newcombe(2, 5, 4, 5)) == stats.UNCLEAR
+    # The deprecation note on datalint's check_references: real (the interval is about
+    # -24 to -4 points) and 13 points measured, so it is a change.
+    assert stats.verdict(*stats.newcombe(60, 60, 52, 60)) == stats.CHANGED
 
 
 # --- the runner, with a scripted stand-in for the model ---------------------------------
@@ -275,6 +278,21 @@ def test_no_system_prompt_option_drops_the_suite_prompt(tmp_path):
     assert cli._load(args).system_prompt == "Call load first."
     args.no_system_prompt = True
     assert cli._load(args).system_prompt is None
+
+
+def test_a_trade_between_accepted_tools_is_reported(tmp_path):
+    suite = make_suite(tmp_path, ["{id: rev, prompt: p, expect: [check_keys, check_references]}"])
+    side = lambda keys, refs: {"rev": [RunResult("rev", "pass", picks=["check_keys"])] * keys
+                               + [RunResult("rev", "pass", picks=["check_references"])] * refs}
+    base, head = side(14, 16), side(29, 1)  # the deprecation note's revenue prompt
+    rows = stats.compare(suite.cases, base, head)
+    assert rows[0].verdict == stats.SHIFTED and rows[0].head_k == 30
+    text = report.render(suite, None, suite.cases, rows, base, head)
+    assert "1 tool group changed behavior" in text
+    assert "- rev: check_keys 14/30 → 29/30, check_references 16/30 → 1/30" in text
+
+    same = stats.compare(suite.cases, side(14, 16), side(16, 14))
+    assert same[0].verdict == stats.QUIET and not same[0].shifts
 
 def test_cli_diff_and_no_change_run_make_no_model_calls(tmp_path, capsys, monkeypatch):
     snap = snapshot.make([tool("find_duplicates")])
