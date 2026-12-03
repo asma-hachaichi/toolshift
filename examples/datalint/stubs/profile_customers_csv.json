@@ -1,0 +1,91 @@
+{
+  "dataset": "customers",
+  "rows": 10,
+  "columns": 8,
+  "missing_cells": 11,
+  "disguised_missing_cells": 2,
+  "missing_cells_pct": 16.25,
+  "duplicate_rows": 2,
+  "column_profiles": [
+    {
+      "column": "id",
+      "type": "numeric",
+      "missing": 0,
+      "disguised_missing": 0,
+      "missing_pct": 0.0,
+      "distinct": 8,
+      "personal_data": []
+    },
+    {
+      "column": "email",
+      "type": "categorical",
+      "missing": 0,
+      "disguised_missing": 0,
+      "missing_pct": 0.0,
+      "distinct": 8,
+      "personal_data": [
+        "email"
+      ]
+    },
+    {
+      "column": "age",
+      "type": "numeric_as_text",
+      "missing": 0,
+      "disguised_missing": 2,
+      "missing_pct": 20.0,
+      "distinct": 7,
+      "personal_data": []
+    },
+    {
+      "column": "signup_date",
+      "type": "datetime",
+      "missing": 0,
+      "disguised_missing": 0,
+      "missing_pct": 0.0,
+      "distinct": 8,
+      "personal_data": []
+    },
+    {
+      "column": "country",
+      "type": "categorical",
+      "missing": 0,
+      "disguised_missing": 0,
+      "missing_pct": 0.0,
+      "distinct": 5,
+      "personal_data": []
+    },
+    {
+      "column": "score",
+      "type": "numeric",
+      "missing": 1,
+      "disguised_missing": 0,
+      "missing_pct": 10.0,
+      "distinct": 7,
+      "personal_data": []
+    },
+    {
+      "column": "constant",
+      "type": "constant",
+      "missing": 0,
+      "disguised_missing": 0,
+      "missing_pct": 0.0,
+      "distinct": 1,
+      "personal_data": []
+    },
+    {
+      "column": "empty",
+      "type": "empty",
+      "missing": 10,
+      "disguised_missing": 0,
+      "missing_pct": 100.0,
+      "distinct": 0,
+      "personal_data": []
+    }
+  ],
+  "page": {
+    "offset": 0,
+    "limit": 50,
+    "total": 8,
+    "next_offset": null
+  }
+}

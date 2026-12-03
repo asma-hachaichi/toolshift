@@ -1,0 +1,22 @@
+{
+  "file": "customers.csv",
+  "datasets": [
+    {
+      "dataset": "customers",
+      "rows": 10,
+      "columns": 8,
+      "column_names": [
+        "id",
+        "email",
+        "age",
+        "signup_date",
+        "country",
+        "score",
+        "constant",
+        "empty"
+      ],
+      "column_names_not_shown": 0,
+      "declared_foreign_keys": []
+    }
+  ]
+}

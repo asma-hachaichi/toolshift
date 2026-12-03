@@ -1,0 +1,36 @@
+{
+  "file": "shop.sqlite",
+  "datasets": [
+    {
+      "dataset": "customers",
+      "rows": 6,
+      "columns": 6,
+      "column_names": [
+        "id",
+        "name",
+        "email",
+        "phone",
+        "card",
+        "city"
+      ],
+      "column_names_not_shown": 0,
+      "declared_foreign_keys": []
+    },
+    {
+      "dataset": "orders",
+      "rows": 12,
+      "columns": 5,
+      "column_names": [
+        "id",
+        "customer_id",
+        "amount",
+        "ip",
+        "notes"
+      ],
+      "column_names_not_shown": 0,
+      "declared_foreign_keys": [
+        "customer_id -> customers.id"
+      ]
+    }
+  ]
+}

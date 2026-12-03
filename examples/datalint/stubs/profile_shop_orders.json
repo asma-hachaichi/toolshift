@@ -1,0 +1,66 @@
+{
+  "dataset": "orders",
+  "rows": 12,
+  "columns": 5,
+  "missing_cells": 11,
+  "disguised_missing_cells": 0,
+  "missing_cells_pct": 18.33,
+  "duplicate_rows": 0,
+  "column_profiles": [
+    {
+      "column": "id",
+      "type": "identifier",
+      "missing": 0,
+      "disguised_missing": 0,
+      "missing_pct": 0.0,
+      "distinct": 12,
+      "personal_data": []
+    },
+    {
+      "column": "customer_id",
+      "type": "numeric",
+      "missing": 1,
+      "disguised_missing": 0,
+      "missing_pct": 8.33,
+      "distinct": 8,
+      "personal_data": []
+    },
+    {
+      "column": "amount",
+      "type": "numeric",
+      "missing": 0,
+      "disguised_missing": 0,
+      "missing_pct": 0.0,
+      "distinct": 12,
+      "personal_data": []
+    },
+    {
+      "column": "ip",
+      "type": "unique_text",
+      "missing": 0,
+      "disguised_missing": 0,
+      "missing_pct": 0.0,
+      "distinct": 12,
+      "personal_data": [
+        "ip_address"
+      ]
+    },
+    {
+      "column": "notes",
+      "type": "unique_text",
+      "missing": 10,
+      "disguised_missing": 0,
+      "missing_pct": 83.33,
+      "distinct": 2,
+      "personal_data": [
+        "email"
+      ]
+    }
+  ],
+  "page": {
+    "offset": 0,
+    "limit": 50,
+    "total": 5,
+    "next_offset": null
+  }
+}

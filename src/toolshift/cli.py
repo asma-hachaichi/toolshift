@@ -1,0 +1,163 @@
+"""Command line: snapshot, diff, run, calibrate.
+
+    toolshift snapshot --config toolshift.yaml --server-dir ../main-checkout --out main.json
+    toolshift snapshot --config toolshift.yaml --out pr.json
+    toolshift diff main.json pr.json
+    toolshift run --config toolshift.yaml --base main.json --head pr.json
+    toolshift calibrate --config toolshift.yaml --snapshot main.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import sys
+from dataclasses import asdict
+from pathlib import Path
+
+from . import __version__, report, snapshot, stats, suite as suite_mod
+from .diff import diff
+from .runner import run_cases
+
+
+def _client():
+    import anthropic  # credentials come from the environment or an `ant auth login` profile
+
+    return anthropic.AsyncAnthropic(max_retries=4)
+
+
+def _cmd_snapshot(args) -> int:
+    suite = suite_mod.load(args.config)
+    cwd = Path(args.server_dir).resolve() if args.server_dir else suite.path.parent
+    snap = asyncio.run(snapshot.take(suite.command, suite.env, cwd))
+    snapshot.save(snap, args.out)
+    print(f"{len(snap['tools'])} tools from {' '.join(suite.command)} (in {cwd}) -> {args.out}",
+          file=sys.stderr)
+    return 0
+
+
+def _cmd_diff(args) -> int:
+    change = diff(snapshot.load(args.base), snapshot.load(args.head))
+    print("\n".join(change.describe()) or "No tool changed.")
+    return 0
+
+
+def _plan(n_cases: int, repeats: int, sides: int, max_runs: int) -> int:
+    planned = n_cases * repeats * sides
+    print(f"Planned: {n_cases} cases x {repeats} runs x {sides} sides = {planned} model runs.",
+          file=sys.stderr)
+    if planned > max_runs:
+        print(f"That is over --max-runs {max_runs}; nothing was run.", file=sys.stderr)
+        return -1
+    return planned
+
+
+def _runs(side: dict) -> dict:
+    return {case: [asdict(r) for r in runs] for case, runs in side.items()}
+
+
+def _finish(text: str, args, payload: dict) -> int:
+    print(text)
+    if args.json:
+        Path(args.json).write_text(json.dumps(payload, indent=2, default=str) + "\n",
+                                   encoding="utf-8")
+    return 0
+
+
+def _cmd_run(args) -> int:
+    suite = suite_mod.load(args.config)
+    base_snap, head_snap = snapshot.load(args.base), snapshot.load(args.head)
+    change = diff(base_snap, head_snap)
+    cases = list(suite.cases) if args.all else suite_mod.affected(suite, change)
+    if not cases:
+        print("No tool changed in a way these cases can see. No model calls made.")
+        return 0
+    repeats = args.repeats or suite.repeats
+    if _plan(len(cases), repeats, 2, args.max_runs) < 0:
+        return 2
+
+    async def both():
+        llm = _client()
+        base = await run_cases(llm, suite, cases, base_snap, repeats, args.concurrency)
+        head = await run_cases(llm, suite, cases, head_snap, repeats, args.concurrency)
+        return base, head
+
+    base, head = asyncio.run(both())
+    rows = stats.compare(cases, base, head, args.min_effect)
+    text = report.render(suite, change, cases, rows, base, head)
+    return _finish(text, args, {"rows": [asdict(r) for r in rows], "base": _runs(base),
+                                "head": _runs(head)})
+
+
+def _cmd_calibrate(args) -> int:
+    """Main against itself. Anything flagged here is noise, so it should flag nothing."""
+    suite = suite_mod.load(args.config)
+    snap = snapshot.load(args.snapshot)
+    cases = list(suite.cases)
+    repeats = args.repeats or suite.repeats
+    if _plan(len(cases), repeats, 2, args.max_runs) < 0:
+        return 2
+
+    async def twice():
+        llm = _client()
+        first = await run_cases(llm, suite, cases, snap, repeats, args.concurrency)
+        second = await run_cases(llm, suite, cases, snap, repeats, args.concurrency)
+        return first, second
+
+    first, second = asyncio.run(twice())
+    rows = stats.compare(cases, first, second, args.min_effect)
+    text = report.render(suite, None, cases, rows, first, second, title="toolshift calibrate")
+    flagged = sum(r.verdict == stats.CHANGED for r in rows)
+    text += (f"\nNoise floor: {flagged} of {len(rows)} groups flagged with no change at all. "
+             + ("Good: the suite is quiet enough to trust." if not flagged else
+                "Add cases or repeats before trusting a real run."))
+    return _finish(text, args, {"rows": [asdict(r) for r in rows], "first": _runs(first),
+                                "second": _runs(second)})
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="toolshift", description=__doc__.splitlines()[0])
+    parser.add_argument("--version", action="version", version=f"toolshift {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("snapshot", help="list a server's tools into a snapshot file")
+    p.add_argument("--config", default="toolshift.yaml")
+    p.add_argument("--server-dir", help="start the server here (default: the config's folder)")
+    p.add_argument("--out", required=True)
+    p.set_defaults(fn=_cmd_snapshot)
+
+    p = sub.add_parser("diff", help="show which tools changed between two snapshots")
+    p.add_argument("base")
+    p.add_argument("head")
+    p.set_defaults(fn=_cmd_diff)
+
+    for name, fn, help_text in (
+        ("run", _cmd_run, "compare tool choice between two snapshots (calls the model)"),
+        ("calibrate", _cmd_calibrate, "run one snapshot against itself to measure noise"),
+    ):
+        p = sub.add_parser(name, help=help_text)
+        p.add_argument("--config", default="toolshift.yaml")
+        if name == "run":
+            p.add_argument("--base", required=True)
+            p.add_argument("--head", required=True)
+            p.add_argument("--all", action="store_true", help="run every case, not only affected ones")
+        else:
+            p.add_argument("--snapshot", required=True)
+        p.add_argument("--repeats", type=int, help="runs per case per side (default: the suite's)")
+        p.add_argument("--concurrency", type=int, default=8)
+        p.add_argument("--max-runs", type=int, default=400, help="refuse to plan more runs than this")
+        p.add_argument("--min-effect", type=float, default=stats.MIN_EFFECT)
+        p.add_argument("--json", help="also write full results to this file")
+        p.set_defaults(fn=fn)
+
+    args = parser.parse_args(argv)
+    try:
+        return args.fn(args)
+    except (suite_mod.SuiteError, ValueError, FileNotFoundError) as exc:
+        print(f"toolshift: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

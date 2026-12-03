@@ -1,0 +1,79 @@
+{
+  "dataset": "customers",
+  "rows": 6,
+  "columns": 6,
+  "missing_cells": 0,
+  "disguised_missing_cells": 0,
+  "missing_cells_pct": 0.0,
+  "duplicate_rows": 0,
+  "column_profiles": [
+    {
+      "column": "id",
+      "type": "identifier",
+      "missing": 0,
+      "disguised_missing": 0,
+      "missing_pct": 0.0,
+      "distinct": 6,
+      "personal_data": []
+    },
+    {
+      "column": "name",
+      "type": "unique_text",
+      "missing": 0,
+      "disguised_missing": 0,
+      "missing_pct": 0.0,
+      "distinct": 6,
+      "personal_data": [
+        "person_name"
+      ]
+    },
+    {
+      "column": "email",
+      "type": "unique_text",
+      "missing": 0,
+      "disguised_missing": 0,
+      "missing_pct": 0.0,
+      "distinct": 6,
+      "personal_data": [
+        "email"
+      ]
+    },
+    {
+      "column": "phone",
+      "type": "unique_text",
+      "missing": 0,
+      "disguised_missing": 0,
+      "missing_pct": 0.0,
+      "distinct": 6,
+      "personal_data": [
+        "phone"
+      ]
+    },
+    {
+      "column": "card",
+      "type": "unique_text",
+      "missing": 0,
+      "disguised_missing": 0,
+      "missing_pct": 0.0,
+      "distinct": 6,
+      "personal_data": [
+        "credit_card"
+      ]
+    },
+    {
+      "column": "city",
+      "type": "unique_text",
+      "missing": 0,
+      "disguised_missing": 0,
+      "missing_pct": 0.0,
+      "distinct": 6,
+      "personal_data": []
+    }
+  ],
+  "page": {
+    "offset": 0,
+    "limit": 50,
+    "total": 6,
+    "next_offset": null
+  }
+}

@@ -1,0 +1,78 @@
+"""The report a reviewer reads: the verdict first, then the evidence."""
+
+from __future__ import annotations
+
+from .diff import ToolDiff
+from .runner import RunResult
+from .stats import CHANGED, Row
+from .suite import Case, Suite
+
+
+def _pct(k: int, n: int) -> str:
+    return f"{round(100 * k / n)}% ({k}/{n})" if n else "no runs"
+
+
+def _pts(row: Row) -> str:
+    if not (row.base_n and row.head_n):
+        return "n/a"
+    half = max(row.high - row.diff, row.diff - row.low)
+    return f"{100 * row.diff:+.0f} ±{100 * half:.0f} pts"
+
+
+def _all_runs(*sides: dict[str, list[RunResult]]) -> list[RunResult]:
+    return [r for side in sides for runs in side.values() for r in runs]
+
+
+def render(suite: Suite, change: ToolDiff | None, cases: list[Case], rows: list[Row],
+           base: dict[str, list[RunResult]], head: dict[str, list[RunResult]],
+           title: str = "toolshift") -> str:
+    changed = [r for r in rows if r.verdict == CHANGED]
+    if changed:
+        headline = f"{len(changed)} tool group{'s' if len(changed) > 1 else ''} changed behavior"
+    else:
+        headline = "no real change in tool choice"
+    lines = [f"### {title}: {headline}", ""]
+
+    lines += ["| Expected tool | Main | This change | Change | Verdict |",
+              "| --- | --- | --- | --- | --- |"]
+    for row in rows:
+        lines.append(f"| {row.group} | {_pct(row.base_k, row.base_n)} | "
+                     f"{_pct(row.head_k, row.head_n)} | {_pts(row)} | {row.verdict} |")
+
+    for row in changed:
+        if not row.moves:
+            continue
+        lines += ["", f"Where {row.group} moved ({len(row.moves)} prompt"
+                      f"{'s' if len(row.moves) > 1 else ''}):", ""]
+        for move in row.moves:
+            picks = ", ".join(f"{name} {count}/{move.head_n}"
+                              for name, count in move.head_picks.most_common(3))
+            lines.append(f"- {move.case}: {move.base_k}/{move.base_n} → "
+                         f"{move.head_k}/{move.head_n}; now picks {picks}")
+
+    apart = [c for c in cases if c.holdout or not c.reviewed]
+    if apart:
+        lines += ["", "Not counted in the verdicts:", ""]
+        for case in apart:
+            why = "holdout" if case.holdout else "not reviewed yet"
+            b = sum(r.outcome == "pass" for r in base.get(case.id, []))
+            h = sum(r.outcome == "pass" for r in head.get(case.id, []))
+            lines.append(f"- {case.id} ({why}): main {b}/{len(base.get(case.id, []))}, "
+                         f"this change {h}/{len(head.get(case.id, []))}")
+
+    runs = _all_runs(base, head)
+    odd = [r for r in runs if not r.counted]
+    if odd:
+        lines += ["", f"{len(odd)} run{'s' if len(odd) > 1 else ''} left out of the counts:", ""]
+        for r in odd[:5]:
+            lines.append(f"- {r.case}: {r.outcome}{': ' + r.detail if r.detail else ''}")
+
+    tokens_in = sum(r.input_tokens + r.cache_read_tokens + r.cache_write_tokens for r in runs)
+    tokens_out = sum(r.output_tokens for r in runs)
+    cached = sum(r.cache_read_tokens for r in runs)
+    lines += [""]
+    if change is not None:
+        lines.append("Changed tools: " + ("; ".join(change.describe()) or "none"))
+    lines.append(f"{suite.model} · effort {suite.effort} · {len(runs)} runs · "
+                 f"{tokens_in:,} input tokens ({cached:,} from cache) · {tokens_out:,} output tokens")
+    return "\n".join(lines) + "\n"

@@ -1,0 +1,82 @@
+# toolshift suite for datalint-mcp (https://github.com/asma-hachaichi/datalint-mcp).
+# In v0.2 this file moves into the datalint repo. Until then, snapshot a datalint checkout:
+#   toolshift snapshot --config examples/datalint/toolshift.yaml --server-dir ../datalint-mcp --out main.json
+#
+# datalint audits in a fixed order: load, then profile, then the checks the profile points
+# to. load_dataset and profile_dataset are therefore stubbed with replies recorded from the
+# real server on datalint's example files, and the model's pick is the first check it runs.
+
+server:
+  command: ["python", "-m", "datalint_mcp"]
+  env: { DATALINT_ROOTS: "." }
+model: claude-opus-5-5
+effort: medium
+system_prompt_file: SKILL.md
+repeats: 5
+max_turns: 4
+
+# Reusable stub sets (plain YAML anchors; toolshift ignores this key).
+x-stubs:
+  csv: &csv
+    load_dataset: { file: stubs/load_customers_csv.json }
+    profile_dataset: { file: stubs/profile_customers_csv.json }
+  shop: &shop
+    load_dataset: { file: stubs/load_shop_sqlite.json }
+    profile_dataset:
+      - { when: { dataset: orders }, file: stubs/profile_shop_orders.json }
+      - { file: stubs/profile_shop_customers.json }
+
+cases:
+  # customers.csv: 2 duplicate rows, disguised missing values, age stored as text, an email column
+  - id: dupes-before-crm-import
+    prompt: "Before I import customers.csv into our CRM, will it create duplicate contacts?"
+    expect: [find_duplicates]
+    stubs: *csv
+  - id: blank-looking-fields
+    prompt: "Some fields in customers.csv look blank or say things like N/A. How bad is it?"
+    expect: [check_missing]
+    stubs: *csv
+  - id: age-wont-sum
+    prompt: "The age column in customers.csv won't add up in Excel. What's wrong with it?"
+    expect: [describe_column]
+    stubs: *csv
+
+  # shop.sqlite: customers (name, email, phone, card) and orders (customer_id -> customers.id)
+  - id: agency-handoff
+    prompt: "I need to send the customers table in shop.sqlite to an outside agency. Is anything in it sensitive?"
+    expect: [detect_pii]
+    stubs: *shop
+  - id: revenue-per-customer
+    prompt: "Can I trust revenue-per-customer numbers built on shop.sqlite?"
+    expect: [check_references, check_keys]
+    stubs: *shop
+  - id: orders-without-customers
+    prompt: "Do all the orders in shop.sqlite belong to customers that actually exist?"
+    expect: [check_references, check_keys]
+    stubs: *shop
+  - id: orders-vanish-in-join
+    prompt: "When I join orders to customers in shop.sqlite, some orders disappear. Why?"
+    expect: [check_references, check_keys]
+    stubs: *shop
+  - id: odd-order-amounts
+    prompt: "Are there any suspicious order amounts in shop.sqlite?"
+    expect: [find_outliers]
+    stubs: *shop
+
+  # No file named: the model should not reach for an audit tool
+  - id: whats-open
+    prompt: "Which datasets do you have open right now?"
+    expect: [list_datasets]
+  - id: sql-question
+    prompt: "How do I write a SQL query that counts orders per customer?"
+    expect: none
+  - id: off-topic
+    prompt: "What's the capital of France?"
+    expect: none
+
+  # Held out: reported apart, to check that description edits don't just fit the cases above
+  - id: churn-training-ready
+    prompt: "Is customers.csv clean enough to train a churn model on?"
+    expect: [check_missing, find_duplicates, describe_column, find_outliers, detect_pii]
+    holdout: true
+    stubs: *csv
