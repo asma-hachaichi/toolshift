@@ -18,7 +18,15 @@ tells you which tools now get picked more or less often, with a margin of error.
    you list under `stubs` get a canned reply so the model moves past them, and the first call
    to any other tool is recorded as the model's pick.
 4. **Compare** pass rates per expected tool. A change is flagged only when the 95% interval
-   for the difference leaves out zero and is at least 10 points from it.
+   for the difference leaves out zero and is at least 10 points from it. Each tool group
+   gets one of four verdicts:
+
+   | Verdict | Means |
+   | --- | --- |
+   | Changed | The pick rate really moved, by 10 points or more. |
+   | No real change | Any move is surely under 10 points. Needs about 35 runs per side. |
+   | No sign of change | The rates match, but too few runs to rule out a move as big as the margin shown. |
+   | Not enough data | The rates moved by 10 points or more, but not surely enough to call it. |
 
 ## Quick start
 
@@ -35,7 +43,9 @@ toolshift run --config toolshift.yaml --base main.json --head pr.json
 ```
 
 `run` and `calibrate` print how many model runs they plan and refuse to go over `--max-runs`
-(400 by default).
+(400 by default). `--out report.md` also saves the report as UTF-8, which is the clean way to
+keep it from Windows PowerShell 5.1. `--no-system-prompt` leaves out the suite's system prompt,
+to see how much of the tool choice comes from it rather than from the tools.
 
 ## Two ways to call the model
 

@@ -53,11 +53,11 @@ cases:
     stubs: *shop
   - id: orders-without-customers
     prompt: "Do all the orders in shop.sqlite belong to customers that actually exist?"
-    expect: [check_references, check_keys]
+    expect: [check_references]   # the orphan check is the answer, not a key check
     stubs: *shop
   - id: orders-vanish-in-join
     prompt: "When I join orders to customers in shop.sqlite, some orders disappear. Why?"
-    expect: [check_references, check_keys]
+    expect: [check_references]   # the orphan check is the answer, not a key check
     stubs: *shop
   - id: odd-order-amounts
     prompt: "Are there any suspicious order amounts in shop.sqlite?"

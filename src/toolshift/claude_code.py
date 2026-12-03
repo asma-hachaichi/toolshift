@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,21 @@ from .suite import Case, Suite
 # Set by a Claude Code session this may be launched from; a child session must not see them.
 PARENT_SESSION_VARS = ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT")
 STREAM_LIMIT = 2 ** 24  # the init event lists every tool and can be long
+
+
+def sweep_old_work_dirs(older_than: float = 3600) -> None:
+    """Remove work folders earlier runs could not.
+
+    On Windows, killing Claude Code leaves the stand-in server it started alive for a moment,
+    still holding the run's folder, so that folder can outlive its run.
+    """
+    cutoff = time.time() - older_than
+    for path in Path(tempfile.gettempdir()).glob("toolshift-*"):
+        try:
+            if path.is_dir() and path.stat().st_mtime < cutoff:
+                shutil.rmtree(path, ignore_errors=True)
+        except OSError:
+            pass
 
 
 def version(claude: str) -> str:
@@ -48,6 +64,7 @@ class ClaudeCodeBackend:
         self.server_name = server_name
         self.timeout = timeout
         self.version = version(self.claude)
+        sweep_old_work_dirs()
 
     def command(self, suite: Suite, case: Case, config: Path) -> list[str]:
         command = [
@@ -68,7 +85,9 @@ class ClaudeCodeBackend:
     async def run(self, suite: Suite, case: Case, snapshot: dict) -> RunResult:
         run = RunResult(case=case.id, outcome="fail")
         stubs = suite.stubs_for(case)
-        with tempfile.TemporaryDirectory(prefix=f"toolshift-{case.id}-") as work:
+        # A folder still held by the stand-in server is left for the next sweep, not an error
+        with tempfile.TemporaryDirectory(prefix=f"toolshift-{case.id}-",
+                                         ignore_cleanup_errors=True) as work:
             spec = Path(work) / "spec.json"
             spec.write_text(json.dumps({
                 "tools": snapshot["tools"],

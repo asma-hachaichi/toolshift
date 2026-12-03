@@ -140,7 +140,11 @@ async def run_cases(backend: Any, suite: Suite, cases: list[Case], snapshot: dic
 
     async def one(case: Case) -> RunResult:
         async with gate:
-            return await backend.run(suite, case, snapshot)
+            try:
+                return await backend.run(suite, case, snapshot)
+            except Exception as exc:  # one broken run is reported, never the end of the job
+                return RunResult(case=case.id, outcome="error",
+                                 detail=f"{type(exc).__name__}: {exc}")
 
     jobs = [one(case) for case in cases for _ in range(repeats)]
     results: dict[str, list[RunResult]] = {case.id: [] for case in cases}

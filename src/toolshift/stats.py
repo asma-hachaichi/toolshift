@@ -2,7 +2,10 @@
 
 Each row of the report pools every case that expects the same tool (or tools). A row's
 change counts as real only when the 95% interval for the difference leaves out zero and
-its nearest edge is at least `min_effect` away from it (10 points by default).
+its nearest edge is at least `min_effect` away from it (10 points by default). When the
+interval fits inside +/- `min_effect`, there is no real change. In between, a row whose
+rates barely moved shows no sign of change (more runs would tighten the margin); a row
+whose rates moved a lot but not surely enough needs more data.
 
 v0.1 has no correction for testing many rows at once and no extra runs for unclear rows;
 both arrive in v0.3. Run `toolshift calibrate` to see how often noise alone gets flagged.
@@ -20,7 +23,8 @@ from .suite import Case
 Z = 1.959963984540054  # two-sided 95%
 MIN_EFFECT = 0.10
 
-CHANGED, NO_CHANGE, UNCLEAR = "Changed", "No real change", "Not enough data"
+CHANGED, NO_CHANGE, QUIET, UNCLEAR = ("Changed", "No real change", "No sign of change",
+                                      "Not enough data")
 
 
 def wilson(k: int, n: int) -> tuple[float, float]:
@@ -43,12 +47,15 @@ def newcombe(k1: int, n1: int, k2: int, n2: int) -> tuple[float, float, float]:
     return d, d - sqrt((p2 - l2) ** 2 + (u1 - p1) ** 2), d + sqrt((u2 - p2) ** 2 + (p1 - l1) ** 2)
 
 
-def verdict(low: float, high: float, min_effect: float = MIN_EFFECT) -> str:
+def verdict(diff: float, low: float, high: float, min_effect: float = MIN_EFFECT) -> str:
+    """The verdict for a difference `diff` with its interval `low`..`high`."""
     if low >= min_effect or high <= -min_effect:
         return CHANGED
     if -min_effect < low and high < min_effect:
         return NO_CHANGE
-    return UNCLEAR
+    # Too few runs to rule a change out. Say whether the rates even moved: 15/15 against
+    # 15/15 is not the same news as 9/15 against 14/15.
+    return QUIET if abs(diff) < min_effect else UNCLEAR
 
 
 @dataclass
@@ -58,7 +65,7 @@ class CaseMove:
     base_n: int
     head_k: int
     head_n: int
-    head_picks: Counter = field(default_factory=Counter)
+    head_picks: dict[str, int] = field(default_factory=dict)  # plain dict: asdict() garbles a Counter
 
 
 @dataclass
@@ -96,11 +103,11 @@ def compare(cases: list[Case], base: dict[str, list[RunResult]],
         row.head_n += hn
         if bn and hn and bk / bn != hk / hn:
             picks = Counter(r.first_pick for r in head.get(case.id, []) if r.counted)
-            row.moves.append(CaseMove(case.id, bk, bn, hk, hn, picks))
+            row.moves.append(CaseMove(case.id, bk, bn, hk, hn, dict(picks.most_common())))
     for row in rows.values():
         if row.base_n and row.head_n:
             row.diff, row.low, row.high = newcombe(row.base_k, row.base_n, row.head_k, row.head_n)
-            row.verdict = verdict(row.low, row.high, min_effect)
+            row.verdict = verdict(row.diff, row.low, row.high, min_effect)
         row.moves.sort(key=lambda m: m.head_k / m.head_n - m.base_k / m.base_n)
-    order = {CHANGED: 0, UNCLEAR: 1, NO_CHANGE: 2}
+    order = {CHANGED: 0, UNCLEAR: 1, QUIET: 2, NO_CHANGE: 3}
     return sorted(rows.values(), key=lambda r: (order[r.verdict], r.diff))

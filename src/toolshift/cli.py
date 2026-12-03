@@ -13,7 +13,7 @@ import argparse
 import asyncio
 import json
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from . import __version__, report, snapshot, stats, suite as suite_mod
@@ -77,14 +77,24 @@ def _runs(side: dict) -> dict:
 
 def _finish(text: str, args, payload: dict) -> int:
     print(text)
+    if args.out:
+        Path(args.out).write_text(text, encoding="utf-8")
     if args.json:
         Path(args.json).write_text(json.dumps(payload, indent=2, default=str) + "\n",
                                    encoding="utf-8")
     return 0
 
 
-def _cmd_run(args) -> int:
+def _load(args) -> suite_mod.Suite:
     suite = suite_mod.load(args.config)
+    if args.no_system_prompt:
+        suite = replace(suite, system_prompt=None)
+        print("System prompt left out (--no-system-prompt).", file=sys.stderr)
+    return suite
+
+
+def _cmd_run(args) -> int:
+    suite = _load(args)
     base_snap, head_snap = snapshot.load(args.base), snapshot.load(args.head)
     change = diff(base_snap, head_snap)
     cases = list(suite.cases) if args.all else suite_mod.affected(suite, change)
@@ -111,7 +121,7 @@ def _cmd_run(args) -> int:
 
 def _cmd_calibrate(args) -> int:
     """Main against itself. Anything flagged here is noise, so it should flag nothing."""
-    suite = suite_mod.load(args.config)
+    suite = _load(args)
     snap = snapshot.load(args.snapshot)
     cases = list(suite.cases)
     repeats = args.repeats or suite.repeats
@@ -173,10 +183,19 @@ def main(argv: list[str] | None = None) -> int:
                        help="runs at once (default: 8 for api, 4 for claude-code)")
         p.add_argument("--max-runs", type=int, default=400, help="refuse to plan more runs than this")
         p.add_argument("--min-effect", type=float, default=stats.MIN_EFFECT)
+        p.add_argument("--no-system-prompt", action="store_true",
+                       help="leave out the suite's system prompt (the server's own "
+                            "instructions still count), to see how much it shapes tool choice")
+        p.add_argument("--out", help="also write the report to this file, as UTF-8")
         p.add_argument("--json", help="also write full results to this file")
         p.set_defaults(fn=fn)
 
     args = parser.parse_args(argv)
+    # The report uses ± and ·. Redirected output otherwise takes the Windows code page, which
+    # garbles them; PowerShell 5.1 users get a clean file with --out.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure") and not stream.isatty():
+            stream.reconfigure(encoding="utf-8")
     try:
         return args.fn(args)
     except (suite_mod.SuiteError, ValueError, FileNotFoundError) as exc:

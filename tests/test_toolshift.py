@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import asdict
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,7 +13,7 @@ import pytest
 from toolshift import cli, report, snapshot, stats
 from toolshift import suite as suite_mod
 from toolshift.diff import diff
-from toolshift.runner import ApiBackend, run_cases, run_once
+from toolshift.runner import ApiBackend, RunResult, run_cases, run_once
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "datalint" / "toolshift.yaml"
 
@@ -99,12 +100,15 @@ def test_worked_example_from_the_design_doc_is_flagged():
     d, low, high = stats.newcombe(56, 60, 37, 60)
     assert d == pytest.approx(-0.3167, abs=1e-3)
     assert -0.47 < low < high < -0.15
-    assert stats.verdict(low, high) == stats.CHANGED
+    assert stats.verdict(d, low, high) == stats.CHANGED
 
 
 def test_verdicts():
-    assert stats.verdict(*stats.newcombe(48, 50, 48, 50)[1:]) == stats.NO_CHANGE
-    assert stats.verdict(*stats.newcombe(27, 30, 28, 30)[1:]) == stats.UNCLEAR
+    assert stats.verdict(*stats.newcombe(48, 50, 48, 50)) == stats.NO_CHANGE
+    # Too few runs to rule a change out: did the rates move at all?
+    assert stats.verdict(*stats.newcombe(15, 15, 15, 15)) == stats.QUIET
+    assert stats.verdict(*stats.newcombe(27, 30, 28, 30)) == stats.QUIET
+    assert stats.verdict(*stats.newcombe(2, 5, 4, 5)) == stats.UNCLEAR
 
 
 # --- the runner, with a scripted stand-in for the model ---------------------------------
@@ -199,6 +203,22 @@ def test_refusals_errors_and_turn_limit_are_reported_not_counted(tmp_path):
     assert stuck.outcome == "fail" and "2 turns" in stuck.detail and len(looping.requests) == 2
 
 
+
+def test_a_crashing_run_is_recorded_and_the_rest_still_run(tmp_path):
+    suite = make_suite(tmp_path, ["{id: d, prompt: dupes, expect: [find_duplicates]}"])
+    calls = []
+
+    class Flaky:
+        async def run(self, suite, case, snap):
+            calls.append(1)
+            if len(calls) == 2:
+                raise PermissionError("folder in use")
+            return RunResult(case=case.id, outcome="pass", picks=["find_duplicates"])
+
+    results = asyncio.run(run_cases(Flaky(), suite, suite.cases, {}, repeats=3))["d"]
+    assert [r.outcome for r in results].count("pass") == 2
+    assert any(r.outcome == "error" and "folder in use" in r.detail for r in results)
+
 def test_server_instructions_reach_the_system_prompt(tmp_path):
     suite = make_suite(tmp_path, ["{id: d, prompt: dupes, expect: [find_duplicates]}"])
     llm = ScriptedModel(loads_then_picks("find_duplicates"))
@@ -227,7 +247,34 @@ def test_a_reworded_tool_is_flagged_in_the_report(tmp_path):
     assert "1 tool group changed behavior" in text
     assert "now picks check_missing 5/5" in text
     assert "find_duplicates (description)" in text
+    out = tmp_path / "full.json"
+    cli._finish(text, SimpleNamespace(out=None, json=str(out)),
+                {"rows": [asdict(r) for r in rows]})
+    assert json.loads(out.read_text())["rows"][0]["moves"][0]["head_picks"] == {"check_missing": 5}
 
+
+
+def test_matching_rates_with_few_runs_read_as_no_sign_of_change(tmp_path):
+    suite = make_suite(tmp_path, ["{id: c, prompt: p, expect: [find_duplicates]}"])
+    snap = snapshot.make([tool("load_dataset"), tool("find_duplicates")])
+    llm = ScriptedModel(loads_then_picks("find_duplicates"))
+    base = asyncio.run(run_cases(ApiBackend(llm), suite, suite.cases, snap, repeats=5))
+    head = asyncio.run(run_cases(ApiBackend(llm), suite, suite.cases, snap, repeats=5))
+    rows = stats.compare(suite.cases, base, head)
+    assert rows[0].verdict == stats.QUIET
+    text = report.render(suite, None, suite.cases, rows, base, head)
+    assert "no change in tool choice" in text
+    assert "as much as ±43 pts for find_duplicates" in text
+
+
+def test_no_system_prompt_option_drops_the_suite_prompt(tmp_path):
+    (tmp_path / "skill.md").write_text("---\nname: x\n---\nCall load first.")
+    path = make_suite(tmp_path, ["{id: c, prompt: p, expect: none}"]).path
+    path.write_text(path.read_text() + "system_prompt_file: skill.md\n")
+    args = SimpleNamespace(config=str(path), no_system_prompt=False)
+    assert cli._load(args).system_prompt == "Call load first."
+    args.no_system_prompt = True
+    assert cli._load(args).system_prompt is None
 
 def test_cli_diff_and_no_change_run_make_no_model_calls(tmp_path, capsys, monkeypatch):
     snap = snapshot.make([tool("find_duplicates")])

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from .diff import ToolDiff
 from .runner import RunResult
-from .stats import CHANGED, Row
+from .stats import CHANGED, QUIET, UNCLEAR, Row
 from .suite import Case, Suite
 
 
@@ -27,10 +27,14 @@ def render(suite: Suite, change: ToolDiff | None, cases: list[Case], rows: list[
            base: dict[str, list[RunResult]], head: dict[str, list[RunResult]],
            title: str = "toolshift", backend: str = "Claude API") -> str:
     changed = [r for r in rows if r.verdict == CHANGED]
+    unclear = [r for r in rows if r.verdict == UNCLEAR]
     if changed:
         headline = f"{len(changed)} tool group{'s' if len(changed) > 1 else ''} changed behavior"
+    elif unclear:
+        headline = (f"no confirmed change; {len(unclear)} group{'s' if len(unclear) > 1 else ''}"
+                    " moved but need more runs")
     else:
-        headline = "no real change in tool choice"
+        headline = "no change in tool choice"
     lines = [f"### {title}: {headline}", ""]
 
     lines += ["| Expected tool | Main | This change | Change | Verdict |",
@@ -46,9 +50,16 @@ def render(suite: Suite, change: ToolDiff | None, cases: list[Case], rows: list[
                       f"{'s' if len(row.moves) > 1 else ''}):", ""]
         for move in row.moves:
             picks = ", ".join(f"{name} {count}/{move.head_n}"
-                              for name, count in move.head_picks.most_common(3))
+                              for name, count in list(move.head_picks.items())[:3])
             lines.append(f"- {move.case}: {move.base_k}/{move.base_n} → "
                          f"{move.head_k}/{move.head_n}; now picks {picks}")
+
+    quiet = [r for r in rows if r.verdict == QUIET]
+    if quiet:
+        widest = max(quiet, key=lambda r: r.high - r.low)
+        lines += ["", f"No sign of change: the pick rates match, but with this few runs a shift "
+                      f"up to the margin shown (as much as {_pts(widest).split(' ', 1)[1]}"
+                      f" for {widest.group}) could still hide. Raise --repeats to tighten it."]
 
     apart = [c for c in cases if c.holdout or not c.reviewed]
     if apart:
