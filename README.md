@@ -7,7 +7,7 @@ can quietly change what the model does, while the code compiles and the tests pa
 runs the same prompts against your server's tools on the main branch and on your change, and
 tells you which tools now get picked more or less often, with a margin of error.
 
-> Status: v0.2 in progress: the command-line tool, and a GitHub Action that comments on pull requests.
+> Status: v0.2: the command-line tool, and a GitHub Action that comments on pull requests.
 
 ## How it works
 

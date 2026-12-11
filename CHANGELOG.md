@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.2.0
+
+A GitHub Action: toolshift now comments on each pull request that changes a tool.
+
+- Two workflows, so the job that runs a pull request's code never holds the model
+  credential: `action/snapshot` saves the tool lists of the PR and its base with no secrets,
+  and `action/evaluate` runs from the default branch, asks the model and comments. Pull
+  requests from forks work the same way.
+- The evaluate job checks that the uploaded files belong to the pull request it was started
+  for, and reads the suite only from the default branch, so a pull request cannot raise
+  `repeats`, switch models or change its own cases.
+- One comment per pull request, edited in place on each push, and a `toolshift` commit
+  status. `fail-on` (`never`, `regression`, `any-change`) decides when the status fails.
+- Works with an API key or with `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`, which
+  runs headless Claude Code on your Claude plan.
+- Main's side is reused between pull requests (`--base-results`), keyed by everything that
+  could change it. It travels as an artifact, because GitHub gives pull-request workflows a
+  read-only cache.
+- Tool names and descriptions from a pull request are escaped in the comment.
+- A server that will not start gets one clear sentence instead of a traceback.
+- `examples/workflows` holds the two files to copy; toolshift checks its own pull requests
+  with `examples/selftest`.
+
+Tested on a toolshift pull request: a planted deprecation note was flagged, the comment was
+edited in place, and the next run reused main's results (10 model runs instead of 20).
+
 ## 0.1.0
 
 The first version: a command-line tool you run locally. It shows whether a change to an
