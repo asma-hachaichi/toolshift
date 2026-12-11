@@ -304,7 +304,7 @@ def test_cli_diff_and_no_change_run_make_no_model_calls(tmp_path, capsys, monkey
 
     monkeypatch.setattr(cli, "_client", lambda: pytest.fail("the model must not be called"))
     assert cli.main(["run", "--config", str(EXAMPLE), "--base", str(a), "--head", str(b)]) == 0
-    assert "No model calls made." in capsys.readouterr().out
+    assert "no model calls were made" in capsys.readouterr().out
 
 
 def test_cli_refuses_to_plan_past_max_runs(tmp_path, capsys, monkeypatch):

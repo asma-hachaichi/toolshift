@@ -1,0 +1,18 @@
+# Copy to .github/workflows/toolshift.yml in your server's repository, with
+# toolshift-evaluate.yml beside it.
+name: toolshift
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: asma-hachaichi/toolshift/action/snapshot@v0.2.0
+        with:
+          config: toolshift.yaml
+          install: pip install -e .   # whatever makes your suite's server command work

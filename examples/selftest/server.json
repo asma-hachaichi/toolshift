@@ -1,0 +1,430 @@
+{
+  "tools": [
+    {
+      "name": "check_keys",
+      "description": "Check whether a column (or set of columns) works as a unique key: no missing values and\nno repeats. Reports how many rows break it, with example row numbers.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "dataset": {
+            "description": "A dataset name returned by load_dataset.",
+            "title": "Dataset",
+            "type": "string"
+          },
+          "columns": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Check whether these columns together uniquely identify every row, such as ['id'] or ['order_id', 'line']. Omit to list candidate keys and check every id-like column.",
+            "title": "Columns"
+          }
+        },
+        "required": [
+          "dataset"
+        ],
+        "title": "check_keysArguments"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "check_missing",
+      "description": "Where values are missing, worst column first.\n\nCounts both empty cells and disguised ones (placeholder text such as \"N/A\", \"null\", \"-\" or\nblank spaces), and says which placeholders each column uses. Also counts rows with any\nmissing value, fully empty rows, and columns with no values at all.\n",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "dataset": {
+            "description": "A dataset name returned by load_dataset.",
+            "title": "Dataset",
+            "type": "string"
+          },
+          "offset": {
+            "default": 0,
+            "description": "Index of the first item to return, for paging.",
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "limit": {
+            "default": 50,
+            "description": "Columns per page.",
+            "maximum": 200,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset"
+        ],
+        "title": "check_missingArguments"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "check_references",
+      "description": "Find orphans: values that point at rows missing from the referenced dataset, such as\norders whose customer does not exist.\n\nWithout column and references, checks every foreign key the database declares, plus links\nguessed from column names across loaded datasets (orders.customer_id -> customers.id).\n",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "dataset": {
+            "description": "A dataset name returned by load_dataset.",
+            "title": "Dataset",
+            "type": "string"
+          },
+          "column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Column in this dataset that points at another dataset, such as 'customer_id'.",
+            "title": "Column"
+          },
+          "references": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "What it points at, as 'dataset.column', such as 'customers.id'. Pass with column.",
+            "title": "References"
+          },
+          "limit": {
+            "default": 10,
+            "description": "Orphan row numbers to list.",
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset"
+        ],
+        "title": "check_referencesArguments"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "describe_column",
+      "description": "A close look at one column.\n\nNumbers get min, quartiles, max, mean, zeros and negatives. Text gets lengths, values\nwith stray spaces, and values that only differ by case or spacing. Dates get the earliest\nand latest. For numeric_as_text columns, lists the values that are not numbers. Common\nvalues are listed unless every value is unique.\n",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "dataset": {
+            "description": "A dataset name returned by load_dataset.",
+            "title": "Dataset",
+            "type": "string"
+          },
+          "column": {
+            "description": "Exact column name, as profile_dataset lists it.",
+            "title": "Column",
+            "type": "string"
+          },
+          "top": {
+            "default": 10,
+            "description": "How many common values to list.",
+            "maximum": 50,
+            "minimum": 1,
+            "title": "Top",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset",
+          "column"
+        ],
+        "title": "describe_columnArguments"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "detect_pii",
+      "description": "Find columns that look like personal data: emails, phone numbers, card numbers, IBANs,\nIP addresses, US social security numbers, and names, addresses, birth dates or ID numbers\nsuggested by the column name.\n\nReports which kinds, how many values match, and whether the evidence is the values or only\nthe column name. Never returns the values themselves.\n",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "dataset": {
+            "description": "A dataset name returned by load_dataset.",
+            "title": "Dataset",
+            "type": "string"
+          },
+          "columns": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Columns to scan. Omit to scan every column.",
+            "title": "Columns"
+          },
+          "offset": {
+            "default": 0,
+            "description": "Index of the first item to return, for paging.",
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "limit": {
+            "default": 50,
+            "description": "Columns per page.",
+            "maximum": 200,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset"
+        ],
+        "title": "detect_piiArguments"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "find_duplicates",
+      "description": "Find duplicate rows, either whole rows or on chosen key columns.\n\nReturns how many extra copies exist, the largest groups as row numbers, and how many more\nrows match once case and spacing are ignored. Values are never shown.\n",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "dataset": {
+            "description": "A dataset name returned by load_dataset.",
+            "title": "Dataset",
+            "type": "string"
+          },
+          "columns": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Compare only these columns, such as a key like ['email']. Omit to compare whole rows.",
+            "title": "Columns"
+          },
+          "limit": {
+            "default": 10,
+            "description": "Duplicate groups to list.",
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset"
+        ],
+        "title": "find_duplicatesArguments"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "find_outliers",
+      "description": "Find numbers far outside a column's usual range.\n\nWithout column: every numeric column with its outlier count and usual range, most outliers\nfirst. With column: also its most extreme rows as row numbers with values (values hidden if\nthe column looks like personal data).\n",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "dataset": {
+            "description": "A dataset name returned by load_dataset.",
+            "title": "Dataset",
+            "type": "string"
+          },
+          "column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "One numeric column to examine closely. Omit to summarise every numeric column.",
+            "title": "Column"
+          },
+          "method": {
+            "default": "iqr",
+            "description": "iqr (default): beyond 1.5 interquartile ranges from the middle half, robust to skew. zscore: more than 3 standard deviations from the mean, for bell-shaped data.",
+            "enum": [
+              "iqr",
+              "zscore"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "limit": {
+            "default": 10,
+            "description": "Columns per page, or with column, how many of the most extreme rows to list.",
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "description": "Index of the first item to return, for paging.",
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset"
+        ],
+        "title": "find_outliersArguments"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "list_datasets",
+      "description": "List the datasets loaded in this session, with their size.",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "title": "list_datasetsArguments"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "load_dataset",
+      "description": "Load a file so the other tools can audit it. A SQLite database loads every table and an\nExcel workbook every sheet, each as its own dataset named after the table or sheet. A\ndatabase also brings the foreign keys it declares.\n\nOnly truly empty cells count as missing. Placeholder text such as \"N/A\" or \"null\" is kept\nas written, so check_missing can report it. Excel and Parquet keep real dates and numbers.\nLoading under an existing name replaces it. Databases are opened read-only. Files outside\nthe folders the user allowed are refused.\n",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "description": "Path to a .csv, .tsv, Excel (.xlsx, .xlsm), Parquet (.parquet, .pq) or SQLite (.db, .sqlite, .sqlite3) file, absolute or relative to the first allowed folder.",
+            "title": "Path",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Name to use in the other tools. Defaults to the file name, or the table or sheet name. Only allowed when loading a single table or sheet.",
+            "title": "Name"
+          },
+          "table": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "SQLite and Excel only: load just this table or sheet. Omit to load all of them.",
+            "title": "Table"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "load_datasetArguments"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "profile_dataset",
+      "description": "Overview of a dataset: size, missing cells, duplicate rows, and one summary per column.\n\nEach column gets a type judged from its values: numeric, numeric_as_text (mostly numbers\nwith some text mixed in, usually a data-entry problem), datetime, categorical, text,\nunique_text, identifier, boolean, constant or empty. disguised_missing counts placeholder\ntext such as \"N/A\", \"-\" or blank spaces.\n",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "dataset": {
+            "description": "A dataset name returned by load_dataset.",
+            "title": "Dataset",
+            "type": "string"
+          },
+          "offset": {
+            "default": 0,
+            "description": "Index of the first item to return, for paging.",
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "limit": {
+            "default": 50,
+            "description": "Columns per page.",
+            "maximum": 200,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset"
+        ],
+        "title": "profile_datasetArguments"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    }
+  ],
+  "instructions": "datalint audits the quality of tabular data: CSV and TSV files, Excel workbooks, Parquet files\nand SQLite databases.\n\nStart with load_dataset (a database loads every table, a workbook every sheet), then\nprofile_dataset for an overview of\nevery column, including which ones hold personal data. Follow up with check_missing,\nfind_duplicates, find_outliers and describe_column on whatever looks wrong. For several related\ntables, use check_keys and check_references. Then summarise the problems for the user, most\nserious first, with the numbers the tools returned.\n\nResults never contain whole rows, and values in columns that look like personal data are never\nshown. Row numbers count data rows from 1. Long lists are paged: when page.next_offset is not\nnull, more items exist.",
+  "stubs": {}
+}

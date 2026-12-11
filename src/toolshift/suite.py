@@ -159,7 +159,7 @@ def load(path: str | Path) -> Suite:
         command = command.split()
     if not command:
         if server.get("url"):
-            raise _fail("server", "HTTP servers arrive in v0.2; use `command` for now.")
+            raise _fail("server", "HTTP servers are not supported yet; use `command`.")
         raise _fail("server", "give the `command` that starts the MCP server.")
 
     server_name = str(server.get("name", "toolshift"))

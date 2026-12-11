@@ -18,6 +18,7 @@ from pathlib import Path
 
 from . import __version__, report, snapshot, stats, suite as suite_mod
 from .diff import diff
+from .cache import ResultsCache, case_key
 from .runner import run_cases
 
 
@@ -48,7 +49,14 @@ def _concurrency(args) -> int:
 def _cmd_snapshot(args) -> int:
     suite = suite_mod.load(args.config)
     cwd = Path(args.server_dir).resolve() if args.server_dir else suite.path.parent
-    snap = asyncio.run(snapshot.take(suite.command, suite.env, cwd))
+    try:
+        snap = asyncio.run(snapshot.take(suite.command, suite.env, cwd))
+    except Exception as exc:  # the MCP client reports a dead server as nested task errors
+        print(f"toolshift: could not list tools from `{' '.join(suite.command)}` (in {cwd}). "
+              "Check that this command starts the MCP server there; for a Python server, "
+              f"that it is installed in this environment. ({type(exc).__name__})",
+              file=sys.stderr)
+        return 2
     snapshot.save(snap, args.out)
     print(f"{len(snap['tools'])} tools from {' '.join(suite.command)} (in {cwd}) -> {args.out}",
           file=sys.stderr)
@@ -63,8 +71,8 @@ def _cmd_diff(args) -> int:
 
 def _plan(n_cases: int, repeats: int, sides: int, max_runs: int) -> int:
     planned = n_cases * repeats * sides
-    print(f"Planned: {n_cases} cases x {repeats} runs x {sides} sides = {planned} model runs.",
-          file=sys.stderr)
+    shape = f"{n_cases} cases x {repeats} runs" + (f" x {sides} sides" if sides > 1 else "")
+    print(f"Planned: {shape} = {planned} model runs.", file=sys.stderr)
     if planned > max_runs:
         print(f"That is over --max-runs {max_runs}; nothing was run.", file=sys.stderr)
         return -1
@@ -93,30 +101,67 @@ def _load(args) -> suite_mod.Suite:
     return suite
 
 
+def _fails(rows: list[stats.Row], fail_on: str) -> bool:
+    """Whether the check should fail: `regression` on a real drop, `any-change` on any flag."""
+    if fail_on == "regression":
+        return any(r.verdict == stats.CHANGED and r.diff < 0 for r in rows)
+    if fail_on == "any-change":
+        return any(r.verdict in stats.FLAGGED for r in rows)
+    return False
+
+
 def _cmd_run(args) -> int:
     suite = _load(args)
     base_snap, head_snap = snapshot.load(args.base), snapshot.load(args.head)
     change = diff(base_snap, head_snap)
     cases = list(suite.cases) if args.all else suite_mod.affected(suite, change)
     if not cases:
-        print("No tool changed in a way these cases can see. No model calls made.")
+        text = ("### toolshift: no tool change\n\nNo tool changed in a way these cases can see, "
+                "so no model calls were made.\n")
+        _finish(text, args, {"ran": False, "failed": False, "rows": []})
         return 0
     repeats = args.repeats or suite.repeats
-    if _plan(len(cases), repeats, 2, args.max_runs) < 0:
-        return 2
+    # The cache key needs the backend's label; the API client waits until the plan is allowed
+    backend, label = _backend(args, suite) if args.backend == "claude-code" else (None, "Claude API")
 
-    backend, label = _backend(args, suite)
+    # Main's side can come from earlier pull requests: same snapshot, same everything else
+    cache = ResultsCache(args.base_results) if args.base_results else None
+    keys = {c.id: case_key(suite, c, base_snap, repeats, label) for c in cases}
+    base: dict[str, list] = {}
+    if cache:
+        for case in cases:
+            runs = cache.get(keys[case.id])
+            if runs is not None:
+                base[case.id] = runs
+    todo = [c for c in cases if c.id not in base]
+    if base:
+        print(f"Main's side of {len(base)} of {len(cases)} cases comes from the cache.",
+              file=sys.stderr)
+    if _plan(len(cases) + len(todo), repeats, 1, args.max_runs) < 0:
+        return 2
+    if backend is None:
+        backend, label = _backend(args, suite)
 
     async def both():
-        base = await run_cases(backend, suite, cases, base_snap, repeats, _concurrency(args))
+        fresh = await run_cases(backend, suite, todo, base_snap, repeats, _concurrency(args))
         head = await run_cases(backend, suite, cases, head_snap, repeats, _concurrency(args))
-        return base, head
+        return fresh, head
 
-    base, head = asyncio.run(both())
+    fresh, head = asyncio.run(both())
+    base.update(fresh)
+    if cache:
+        for case_id, runs in fresh.items():
+            cache.put(keys[case_id], runs)
+        cache.save()
     rows = stats.compare(cases, base, head, args.min_effect)
-    text = report.render(suite, change, cases, rows, base, head, backend=label)
-    return _finish(text, args, {"rows": [asdict(r) for r in rows], "base": _runs(base),
-                                "head": _runs(head)})
+    reused = (len(cases) - len(todo)) * repeats
+    text = report.render(suite, change, cases, rows, base, head, backend=label, reused=reused)
+    failed = _fails(rows, args.fail_on)
+    if failed:
+        text += f"\nThis check fails: --fail-on {args.fail_on}.\n"
+    _finish(text, args, {"ran": True, "failed": failed, "rows": [asdict(r) for r in rows],
+                         "base": _runs(base), "head": _runs(head)})
+    return 1 if failed else 0
 
 
 def _cmd_calibrate(args) -> int:
@@ -173,6 +218,13 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--base", required=True)
             p.add_argument("--head", required=True)
             p.add_argument("--all", action="store_true", help="run every case, not only affected ones")
+            p.add_argument("--base-results",
+                           help="a cache file of main's results: reused when nothing that "
+                                "affects them changed, updated with any new ones")
+            p.add_argument("--fail-on", choices=["never", "regression", "any-change"],
+                           default="never",
+                           help="exit 1 when a tool group really dropped (regression) or was "
+                                "flagged at all (any-change); the report is written either way")
         else:
             p.add_argument("--snapshot", required=True)
         p.add_argument("--repeats", type=int, help="runs per case per side (default: the suite's)")

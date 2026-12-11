@@ -1,0 +1,21 @@
+name: toolshift
+
+# toolshift checks its own pull requests: snapshot the self-test server's tools on the PR and
+# on main. This job runs the PR's code, so it gets no secrets; toolshift-evaluate.yml picks
+# up the snapshots once this finishes.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./action/snapshot
+        with:
+          config: examples/selftest/toolshift.yaml

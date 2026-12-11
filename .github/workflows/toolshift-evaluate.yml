@@ -1,0 +1,33 @@
+name: toolshift evaluate
+
+# Runs on main's code once the toolshift workflow finishes for a pull request: asks the model,
+# comments on the PR, and sets the "toolshift" commit status. Never checks out the PR.
+on:
+  workflow_run:
+    workflows: [toolshift]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read          # download the snapshot job's files
+  pull-requests: write   # the comment
+  statuses: write        # the "toolshift" commit status
+
+concurrency:
+  group: toolshift-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+jobs:
+  evaluate:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./action/evaluate
+        with:
+          config: examples/selftest/toolshift.yaml
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

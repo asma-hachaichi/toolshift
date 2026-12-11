@@ -7,7 +7,7 @@ can quietly change what the model does, while the code compiles and the tests pa
 runs the same prompts against your server's tools on the main branch and on your change, and
 tells you which tools now get picked more or less often, with a margin of error.
 
-> Status: v0.1, a command-line tool you run locally. The GitHub Action arrives in v0.2.
+> Status: v0.2 in progress: the command-line tool, and a GitHub Action that comments on pull requests.
 
 ## How it works
 
@@ -64,6 +64,44 @@ each other: both sides of one run always use the same backend.
 
 Set `server.name` in the suite to the name your users install the server under, so Claude
 Code shows the tools as `mcp__<name>__<tool>`, the way they see them.
+
+## On every pull request (GitHub Action)
+
+toolshift comments on each pull request that changes a tool, edits that comment as new
+commits arrive, and sets a `toolshift` commit status. It runs as two workflows, because the
+job that runs a pull request's code must never hold the key that calls the model:
+
+| Workflow | Runs | Holds a secret |
+| --- | --- | --- |
+| `toolshift` (snapshot) | the PR's code: installs and starts your server on the PR and on its base, saves both tool lists | No |
+| `toolshift evaluate` | your default branch's code, once the first finishes: reads the two tool lists, asks the model, comments | Yes |
+
+This also works for pull requests from forks, which GitHub never gives secrets to.
+
+Setup:
+
+1. Commit `toolshift.yaml` (and its stub files) to your default branch.
+2. Copy [`examples/workflows/toolshift.yml`](examples/workflows/toolshift.yml) and
+   [`toolshift-evaluate.yml`](examples/workflows/toolshift-evaluate.yml) into
+   `.github/workflows/`, set the snapshot job's `install` to whatever makes your server's
+   command work, and merge them to the default branch.
+3. Add one repository secret: `ANTHROPIC_API_KEY`, or `CLAUDE_CODE_OAUTH_TOKEN` from
+   `claude setup-token` to run on your Claude plan instead.
+
+What to expect:
+
+- **Your suite is always the default branch's.** A pull request that edits `toolshift.yaml`
+  is checked against the current one; its new cases count once it merges. This also keeps a
+  pull request from raising `repeats` or switching to a pricier model.
+- **No tool change, no cost.** The snapshot job takes about a minute; when no tool changed,
+  the evaluate job makes no model calls and posts nothing.
+- **Main's side is cached** between pull requests, keyed by everything that could change its
+  results, so most pull requests pay for their own side only.
+- **`fail-on`** is `never` by default: the comment and a passing status, nothing blocks.
+  `regression` fails the `toolshift` status when a tool group really dropped; `any-change`
+  fails it on any flag. Make the status required in branch protection to block merging.
+- Tool names and descriptions from the pull request are escaped in the comment, so a
+  description cannot fake a passing table.
 
 ## The suite file
 

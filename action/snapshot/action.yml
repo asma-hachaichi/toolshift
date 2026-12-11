@@ -1,0 +1,88 @@
+name: toolshift snapshot
+description: >-
+  Snapshot an MCP server's tools on a pull request and on its base branch, and upload both
+  for the toolshift evaluate workflow. This runs the pull request's code: give its job no
+  secrets.
+branding:
+  icon: git-pull-request
+  color: purple
+
+inputs:
+  config:
+    description: The toolshift suite file, relative to the repository root.
+    default: toolshift.yaml
+  install:
+    description: >-
+      Shell command that installs the server, run in each checkout before its snapshot,
+      such as `pip install -e .`. Leave empty when the suite's server command needs no install.
+    default: ""
+  python-version:
+    description: Python for toolshift and the server.
+    default: "3.12"
+
+runs:
+  using: composite
+  steps:
+    - name: Check the event
+      shell: bash
+      env:
+        EVENT: ${{ github.event_name }}
+      run: |
+        if [ "$EVENT" != "pull_request" ]; then
+          echo "::error::toolshift snapshot runs on pull_request events, not $EVENT."
+          exit 1
+        fi
+
+    - name: Check out the pull request
+      uses: actions/checkout@v5
+      with:
+        path: toolshift-head
+        persist-credentials: false
+
+    - name: Check out its base
+      uses: actions/checkout@v5
+      with:
+        path: toolshift-base
+        ref: ${{ github.event.pull_request.base.sha }}
+        persist-credentials: false
+
+    - uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install toolshift
+      shell: bash
+      run: python -m pip install --quiet "$GITHUB_ACTION_PATH/../.."
+
+    - name: Snapshot the base and the pull request
+      shell: bash
+      env:
+        CONFIG: ${{ inputs.config }}
+        INSTALL: ${{ inputs.install }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: |
+        set -euo pipefail
+        if [ ! -f "toolshift-base/$CONFIG" ]; then
+          echo "::notice::$CONFIG is not on the base branch yet. toolshift starts checking pull requests once it is merged."
+          exit 0
+        fi
+        mkdir -p toolshift-out
+        for side in base head; do
+          if [ -n "$INSTALL" ]; then
+            echo "Installing the server ($side): $INSTALL"
+            (cd "toolshift-$side" && bash -c "$INSTALL")
+          fi
+          toolshift snapshot --config "toolshift-$side/$CONFIG" --out "toolshift-out/$side.json"
+        done
+        echo "Tools changed by this pull request:"
+        toolshift diff toolshift-out/base.json toolshift-out/head.json
+        printf '{"number": %d, "head_sha": "%s"}\n' "$PR_NUMBER" "$HEAD_SHA" > toolshift-out/pr.json
+
+    - name: Upload the snapshots
+      uses: actions/upload-artifact@v4
+      with:
+        name: toolshift-snapshots
+        path: toolshift-out/
+        if-no-files-found: ignore
+        retention-days: 7

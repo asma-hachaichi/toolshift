@@ -2,10 +2,26 @@
 
 from __future__ import annotations
 
+import re
+
 from .diff import ToolDiff
 from .runner import RunResult
 from .stats import CHANGED, FLAGGED, QUIET, UNCLEAR, Row
 from .suite import Case, Suite
+
+
+_PLAIN = re.compile(r"[A-Za-z0-9_.,:;()' -]*")
+_SPECIAL = re.compile(r"([\\`*_{}\[\]<>()#+!|~&-])")
+
+
+def safe(text: str) -> str:
+    """Text a pull request controls (tool names, the change list), made inert in markdown.
+
+    The report becomes a PR comment, so a tool named to look like a passing table row or a
+    link must print as plain characters.
+    """
+    text = " ".join(str(text).split())[:200]
+    return text if _PLAIN.fullmatch(text) else _SPECIAL.sub(r"\\\1", text)
 
 
 def _pct(k: int, n: int) -> str:
@@ -25,7 +41,7 @@ def _all_runs(*sides: dict[str, list[RunResult]]) -> list[RunResult]:
 
 def render(suite: Suite, change: ToolDiff | None, cases: list[Case], rows: list[Row],
            base: dict[str, list[RunResult]], head: dict[str, list[RunResult]],
-           title: str = "toolshift", backend: str = "Claude API") -> str:
+           title: str = "toolshift", backend: str = "Claude API", reused: int = 0) -> str:
     changed = [r for r in rows if r.verdict in FLAGGED]
     unclear = [r for r in rows if r.verdict == UNCLEAR]
     if changed:
@@ -49,7 +65,7 @@ def render(suite: Suite, change: ToolDiff | None, cases: list[Case], rows: list[
         lines += ["", f"Where {row.group} moved ({len(row.moves)} prompt"
                       f"{'s' if len(row.moves) > 1 else ''}):", ""]
         for move in row.moves:
-            picks = ", ".join(f"{name} {count}/{move.head_n}"
+            picks = ", ".join(f"{safe(name)} {count}/{move.head_n}"
                               for name, count in list(move.head_picks.items())[:3])
             lines.append(f"- {move.case}: {move.base_k}/{move.base_n} → "
                          f"{move.head_k}/{move.head_n}; now picks {picks}")
@@ -63,7 +79,7 @@ def render(suite: Suite, change: ToolDiff | None, cases: list[Case], rows: list[
             by_case.setdefault(shift.case, []).append(shift)
         for case, shifts in by_case.items():
             lines.append(f"- {case}: " + ", ".join(
-                f"{s.tool} {s.base_k}/{s.base_n} → {s.head_k}/{s.head_n}" for s in shifts))
+                f"{safe(s.tool)} {s.base_k}/{s.base_n} → {s.head_k}/{s.head_n}" for s in shifts))
 
     quiet = [r for r in rows if r.verdict == QUIET]
     if quiet:
@@ -94,8 +110,9 @@ def render(suite: Suite, change: ToolDiff | None, cases: list[Case], rows: list[
     cached = sum(r.cache_read_tokens for r in runs)
     lines += [""]
     if change is not None:
-        lines.append("Changed tools: " + ("; ".join(change.describe()) or "none"))
+        lines.append("Changed tools: " + ("; ".join(safe(d) for d in change.describe()) or "none"))
     tokens = (f"{tokens_in:,} input tokens ({cached:,} from cache) · {tokens_out:,} output tokens"
               if tokens_in or tokens_out else "token counts not reported")
-    lines.append(f"{suite.model} · effort {suite.effort} · {backend} · {len(runs)} runs · {tokens}")
+    count = f"{len(runs)} runs" + (f" ({reused} from the main-branch cache)" if reused else "")
+    lines.append(f"{suite.model} · effort {suite.effort} · {backend} · {count} · {tokens}")
     return "\n".join(lines) + "\n"

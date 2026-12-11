@@ -1,0 +1,32 @@
+# Copy to .github/workflows/toolshift-evaluate.yml. It must be on your default branch before
+# it runs for any pull request (GitHub only starts workflow_run workflows from there).
+name: toolshift evaluate
+
+on:
+  workflow_run:
+    workflows: [toolshift]   # the name of the snapshot workflow
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: write
+  statuses: write
+
+concurrency:
+  group: toolshift-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+jobs:
+  evaluate:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: asma-hachaichi/toolshift/action/evaluate@v0.2.0
+        with:
+          config: toolshift.yaml
+          # One of these two repository secrets:
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}   # from `claude setup-token`
+          fail-on: never   # or regression, or any-change

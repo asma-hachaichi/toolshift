@@ -1,0 +1,176 @@
+name: toolshift evaluate
+description: >-
+  Ask the model each affected prompt against the snapshots the toolshift snapshot job
+  uploaded, then comment on the pull request and set a "toolshift" commit status. Runs from
+  a workflow_run workflow on the default branch; it never checks out or runs the pull
+  request's code.
+branding:
+  icon: git-pull-request
+  color: purple
+
+inputs:
+  config:
+    description: The toolshift suite file, read from the default branch, never from the PR.
+    default: toolshift.yaml
+  anthropic-api-key:
+    description: Claude API key. Used when set.
+    default: ""
+  claude-code-oauth-token:
+    description: >-
+      Token from `claude setup-token`, to run headless Claude Code on your Claude plan.
+      Used when no API key is set.
+    default: ""
+  fail-on:
+    description: "never (advisory), regression (a real drop), or any-change (anything flagged)."
+    default: never
+  max-runs:
+    description: Refuse to plan more model runs than this.
+    default: "400"
+  github-token:
+    description: Token for the artifact download, the comment and the commit status.
+    default: ${{ github.token }}
+  python-version:
+    description: Python for toolshift.
+    default: "3.12"
+
+runs:
+  using: composite
+  steps:
+    - name: Check the event
+      shell: bash
+      env:
+        EVENT: ${{ github.event_name }}
+        TRIGGER: ${{ github.event.workflow_run.event }}
+      run: |
+        if [ "$EVENT" != "workflow_run" ] || [ "$TRIGGER" != "pull_request" ]; then
+          echo "::error::toolshift evaluate runs on workflow_run events for a pull_request run."
+          exit 1
+        fi
+
+    - name: Check out the default branch
+      uses: actions/checkout@v5
+      with:
+        path: toolshift-trusted
+        persist-credentials: false
+
+    - uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install toolshift
+      shell: bash
+      run: python -m pip install --quiet "$GITHUB_ACTION_PATH/../.."
+
+    - name: Download the snapshots
+      id: download
+      continue-on-error: true
+      uses: actions/download-artifact@v4
+      with:
+        name: toolshift-snapshots
+        path: toolshift-in
+        run-id: ${{ github.event.workflow_run.id }}
+        github-token: ${{ inputs.github-token }}
+
+    - name: Check the snapshots belong to this pull request
+      id: pr
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      run: |
+        if [ ! -f toolshift-in/pr.json ]; then
+          echo "::notice::No snapshots were uploaded (the suite is not on the base branch yet). Nothing to do."
+          echo "skip=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        number="$(python "$GITHUB_ACTION_PATH/github.py" verify toolshift-in/pr.json)"
+        echo "number=$number" >> "$GITHUB_OUTPUT"
+        python "$GITHUB_ACTION_PATH/github.py" status pending "Measuring tool choice"
+
+    - name: Choose how to call the model
+      if: steps.pr.outputs.skip != 'true'
+      id: backend
+      shell: bash
+      env:
+        API_KEY: ${{ inputs.anthropic-api-key }}
+        OAUTH: ${{ inputs.claude-code-oauth-token }}
+      run: |
+        if [ -n "$API_KEY" ]; then
+          echo "name=api" >> "$GITHUB_OUTPUT"
+        elif [ -n "$OAUTH" ]; then
+          npm install --global --silent @anthropic-ai/claude-code
+          echo "name=claude-code" >> "$GITHUB_OUTPUT"
+        else
+          echo "::error::Set anthropic-api-key or claude-code-oauth-token."
+          exit 1
+        fi
+
+    - name: Restore main's earlier results
+      if: steps.pr.outputs.skip != 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: toolshift-cache
+        key: toolshift-main-${{ github.run_id }}
+        restore-keys: toolshift-main-
+
+    - name: Run toolshift
+      if: steps.pr.outputs.skip != 'true'
+      id: run
+      shell: bash
+      env:
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.claude-code-oauth-token }}
+        CONFIG: ${{ inputs.config }}
+        BACKEND: ${{ steps.backend.outputs.name }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        MAX_RUNS: ${{ inputs.max-runs }}
+      run: |
+        set +e
+        toolshift run --config "toolshift-trusted/$CONFIG" \
+          --base toolshift-in/base.json --head toolshift-in/head.json \
+          --backend "$BACKEND" --base-results toolshift-cache/main.json \
+          --fail-on "$FAIL_ON" --max-runs "$MAX_RUNS" \
+          --out toolshift-report.md --json toolshift-results.json
+        code=$?
+        echo "code=$code" >> "$GITHUB_OUTPUT"
+        if [ -f toolshift-report.md ]; then cat toolshift-report.md >> "$GITHUB_STEP_SUMMARY"; fi
+        exit 0
+
+    - name: Save main's results for later pull requests
+      if: steps.pr.outputs.skip != 'true' && hashFiles('toolshift-cache/main.json') != ''
+      uses: actions/cache/save@v4
+      with:
+        path: toolshift-cache
+        key: toolshift-main-${{ github.run_id }}
+
+    - name: Comment on the pull request
+      if: steps.pr.outputs.skip != 'true' && hashFiles('toolshift-report.md') != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        NUMBER: ${{ steps.pr.outputs.number }}
+      run: python "$GITHUB_ACTION_PATH/github.py" comment "$NUMBER" toolshift-report.md toolshift-results.json
+
+    - name: Keep the full results
+      if: steps.pr.outputs.skip != 'true' && hashFiles('toolshift-results.json') != ''
+      uses: actions/upload-artifact@v4
+      with:
+        name: toolshift-results
+        path: toolshift-results.json
+        retention-days: 30
+
+    - name: Set the commit status
+      if: always() && steps.pr.outputs.number != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        CODE: ${{ steps.run.outputs.code }}
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        case "$CODE" in
+          0) python "$GITHUB_ACTION_PATH/github.py" status success "See the toolshift comment" ;;
+          1) python "$GITHUB_ACTION_PATH/github.py" status failure "Tool choice changed (fail-on: $FAIL_ON)" ;;
+          *) python "$GITHUB_ACTION_PATH/github.py" status error "toolshift could not finish; see the run" ;;
+        esac
+        if [ "$CODE" != "0" ]; then exit 1; fi
