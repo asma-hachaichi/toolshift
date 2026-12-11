@@ -3,6 +3,7 @@
     python github.py verify  toolshift-in/pr.json   # prints the PR number, or fails
     python github.py status  <state> <description>
     python github.py comment <pr number> toolshift-report.md toolshift-results.json
+    python github.py cache-run                      # an earlier run holding main's results
 
 Everything in toolshift-in/ was written by a job that ran the pull request's code, so it is
 checked before use: the PR number must name an open pull request whose head is the commit
@@ -20,6 +21,7 @@ from pathlib import Path
 MARKER = "<!-- toolshift -->"
 BOT = "github-actions[bot]"
 MAX_BODY = 60_000  # GitHub's limit is 65,536 characters
+CACHE_ARTIFACT = "toolshift-main-results"
 
 
 def gh(*args: str, data: dict | None = None) -> str:
@@ -56,6 +58,28 @@ def verify(pr_file: str) -> None:
     print(number)
 
 
+def cache_run() -> None:
+    """Print the id of the latest earlier run of this workflow that kept main's results.
+
+    GitHub gives workflows started by pull requests a read-only Actions cache, so main's
+    results travel as an artifact instead. Only runs of this same workflow are searched:
+    it runs the default branch's code, while a pull request's own jobs could upload an
+    artifact of the same name holding fake results.
+    """
+    current = os.environ["GITHUB_RUN_ID"]
+    workflow = gh(f"repos/{repo()}/actions/runs/{current}", "--jq", ".workflow_id").strip()
+    runs = gh(f"repos/{repo()}/actions/workflows/{workflow}/runs?status=completed&per_page=20",
+              "--jq", ".workflow_runs[].id").split()
+    for run in runs:
+        if run == current:
+            continue
+        names = gh(f"repos/{repo()}/actions/runs/{run}/artifacts", "--jq",
+                   ".artifacts[] | select(.expired == false) | .name").split()
+        if CACHE_ARTIFACT in names:
+            print(run)
+            return
+
+
 def status(state: str, description: str) -> None:
     gh(f"repos/{repo()}/statuses/{os.environ['HEAD_SHA']}", "--method", "POST",
        data={"state": state, "context": "toolshift", "description": description[:140],
@@ -88,4 +112,4 @@ def comment(number: str, report_file: str, results_file: str) -> None:
 
 if __name__ == "__main__":
     command, *rest = sys.argv[1:]
-    {"verify": verify, "status": status, "comment": comment}[command](*rest)
+    {"verify": verify, "status": status, "comment": comment, "cache-run": cache_run}[command](*rest)

@@ -75,3 +75,19 @@ def test_status_names_the_check_and_links_the_run(helper):
     assert args[0] == "repos/o/r/statuses/abc1234def"
     assert data["context"] == "toolshift" and data["state"] == "failure"
     assert data["target_url"] == "https://github.com/o/r/actions/runs/7"
+
+
+def test_mains_results_come_only_from_earlier_runs_of_the_evaluate_workflow(helper, capsys,
+                                                                             monkeypatch):
+    monkeypatch.setenv("GITHUB_RUN_ID", "30")
+    helper.replies = ["555\n",                      # this run's workflow
+                      "30\n29\n28\n",               # its runs, newest first: this one first
+                      "toolshift-results\n",        # run 29 kept no main results
+                      "toolshift-main-results\n"]   # run 28 did
+    helper.cache_run()
+    assert capsys.readouterr().out.strip() == "28"
+    assert helper.calls[1][0][0].startswith("repos/o/r/actions/workflows/555/runs")
+
+    helper.replies = ["555\n", "30\n", ""]  # the first run ever: nothing to reuse
+    helper.cache_run()
+    assert capsys.readouterr().out.strip() == ""

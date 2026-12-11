@@ -105,13 +105,23 @@ runs:
           exit 1
         fi
 
-    - name: Restore main's earlier results
+    - name: Find main's results from an earlier run
       if: steps.pr.outputs.skip != 'true'
-      uses: actions/cache/restore@v4
+      id: cached
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: echo "run=$(python "$GITHUB_ACTION_PATH/github.py" cache-run)" >> "$GITHUB_OUTPUT"
+
+    - name: Download main's earlier results
+      if: steps.pr.outputs.skip != 'true' && steps.cached.outputs.run != ''
+      continue-on-error: true
+      uses: actions/download-artifact@v4
       with:
+        name: toolshift-main-results
         path: toolshift-cache
-        key: toolshift-main-${{ github.run_id }}
-        restore-keys: toolshift-main-
+        run-id: ${{ steps.cached.outputs.run }}
+        github-token: ${{ inputs.github-token }}
 
     - name: Run toolshift
       if: steps.pr.outputs.skip != 'true'
@@ -136,12 +146,13 @@ runs:
         if [ -f toolshift-report.md ]; then cat toolshift-report.md >> "$GITHUB_STEP_SUMMARY"; fi
         exit 0
 
-    - name: Save main's results for later pull requests
+    - name: Keep main's results for later pull requests
       if: steps.pr.outputs.skip != 'true' && hashFiles('toolshift-cache/main.json') != ''
-      uses: actions/cache/save@v4
+      uses: actions/upload-artifact@v4
       with:
-        path: toolshift-cache
-        key: toolshift-main-${{ github.run_id }}
+        name: toolshift-main-results
+        path: toolshift-cache/main.json
+        retention-days: 90
 
     - name: Comment on the pull request
       if: steps.pr.outputs.skip != 'true' && hashFiles('toolshift-report.md') != ''

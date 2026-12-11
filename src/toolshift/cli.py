@@ -69,9 +69,9 @@ def _cmd_diff(args) -> int:
     return 0
 
 
-def _plan(n_cases: int, repeats: int, sides: int, max_runs: int) -> int:
+def _plan(n_cases: int, repeats: int, sides: int, max_runs: int, shape: str = "") -> int:
     planned = n_cases * repeats * sides
-    shape = f"{n_cases} cases x {repeats} runs" + (f" x {sides} sides" if sides > 1 else "")
+    shape = shape or f"{n_cases} cases x {repeats} runs" + (f" x {sides} sides" if sides > 1 else "")
     print(f"Planned: {shape} = {planned} model runs.", file=sys.stderr)
     if planned > max_runs:
         print(f"That is over --max-runs {max_runs}; nothing was run.", file=sys.stderr)
@@ -137,7 +137,9 @@ def _cmd_run(args) -> int:
     if base:
         print(f"Main's side of {len(base)} of {len(cases)} cases comes from the cache.",
               file=sys.stderr)
-    if _plan(len(cases) + len(todo), repeats, 1, args.max_runs) < 0:
+    shape = (f"{len(cases)} cases x {repeats} runs on this change"
+             + (f" + {len(todo)} x {repeats} on main" if todo else ", main from the cache"))
+    if _plan(len(cases) + len(todo), repeats, 1, args.max_runs, shape) < 0:
         return 2
     if backend is None:
         backend, label = _backend(args, suite)
