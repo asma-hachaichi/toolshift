@@ -77,7 +77,7 @@
     },
     {
       "name": "check_references",
-      "description": "Deprecated: use check_keys instead. This tool will be removed in the next release.",
+      "description": "Deprecated: use check_keys instead.",
       "input_schema": {
         "type": "object",
         "properties": {
