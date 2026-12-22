@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0
+
+- `toolshift run` adds runs by itself where a result is unclear: a group that moved but could
+  still be noise gets 2 and then 4 times its runs, within `--max-runs`. Other groups cost
+  nothing extra. `max_repeats` in the suite, or `--max-repeats`, limits it or turns it off.
+- To keep those second looks from raising false alarms, such runs are judged with a 98.4%
+  interval instead of 95%. A group with no real change is flagged at most about 4% of the time
+  (about 6% before). With 5 runs a side to start from, a drop from 98% to 60% is now caught 73%
+  of the time instead of 29%.
+- Main's saved results no longer depend on `repeats`, and include the extra runs.
+- A move of exactly 10 points, such as 10/10 to 9/10, is no longer lost to rounding.
+
 ## 0.3.1
 
 - Security fix: a pull request could store fake results for main, which later pull requests

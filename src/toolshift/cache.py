@@ -2,7 +2,7 @@
 
 Each case's runs are stored under a key built from everything that could change them: the
 base snapshot's hash (tools and server instructions), the model, effort, backend (with its
-Claude Code version), system prompt, turn limit, repeats, the case itself with its stub
+Claude Code version), system prompt, turn limit, the case itself with its stub
 replies, and the toolshift version. Change any of these and the key changes, so a stale
 entry is never read; it is only dropped once the file grows past `MAX_ENTRIES`.
 """
@@ -21,13 +21,13 @@ from .suite import Case, Suite
 MAX_ENTRIES = 2000
 
 
-def case_key(suite: Suite, case: Case, snapshot: dict, repeats: int, backend: str) -> str:
+def case_key(suite: Suite, case: Case, snapshot: dict, backend: str) -> str:
     stubs = {name: [[r.text, r.when] for r in replies]
              for name, replies in sorted(suite.stubs_for(case).items())}
     content = {
         "toolshift": __version__, "snapshot": snapshot["hash"], "backend": backend,
         "model": suite.model, "effort": suite.effort, "system_prompt": suite.system_prompt,
-        "max_turns": suite.max_turns, "repeats": repeats,
+        "max_turns": suite.max_turns,
         "case": {"id": case.id, "prompt": case.prompt,
                  "expect": sorted(case.expect) if case.expect is not None else None,
                  "args": case.args},

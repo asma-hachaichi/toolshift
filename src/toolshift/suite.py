@@ -88,6 +88,7 @@ class Suite:
     max_turns: int
     stubs: dict[str, list[StubReply]]
     cases: list[Case]
+    max_repeats: int | None = None  # runs per case per side an unclear result may grow to
     server_name: str = "toolshift"  # what Claude Code calls the server: mcp__<name>__<tool>
 
     def stubs_for(self, case: Case) -> dict[str, list[StubReply]]:
@@ -213,6 +214,7 @@ def load(path: str | Path, server_only: bool = False) -> Suite:
         system_prompt=system_prompt,
         repeats=int(data.get("repeats", 5)),
         max_turns=int(data.get("max_turns", 3)),
+        max_repeats=int(data["max_repeats"]) if data.get("max_repeats") else None,
         stubs=_stubs(data.get("stubs"), base, "stubs"),
         cases=cases,
         server_name=server_name,

@@ -185,7 +185,8 @@ Show the cases in the conversation in two tables. First the ones you doubt: prom
 tool, and the doubt; the user's time is best spent there. Then the rest: prompt, expected tool,
 and the mistake it would catch. Also say which tools have no cases and why, which stubs you
 edited or wrote by hand, which model you assumed, and what the suite costs: cases x repeats x
-2 sides when everything runs, though usually only the cases for the changed tools do.
+2 sides when everything runs, though usually only the cases for the changed tools do, and up to
+4 times that for a group whose result is unclear.
 
 Set `reviewed: true` only on cases the user approved. "Looks good" about the whole table
 covers all of it. If nobody is there to review, stop here and leave them all unreviewed.

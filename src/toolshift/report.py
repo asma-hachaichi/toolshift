@@ -46,7 +46,8 @@ def _all_runs(*sides: dict[str, list[RunResult]]) -> list[RunResult]:
 
 def render(suite: Suite, change: ToolDiff | None, cases: list[Case], rows: list[Row],
            base: dict[str, list[RunResult]], head: dict[str, list[RunResult]],
-           title: str = "toolshift", backend: str = "Claude API", reused: int = 0) -> str:
+           title: str = "toolshift", backend: str = "Claude API", reused: int = 0,
+           note: str = "") -> str:
     changed = [r for r in rows if r.verdict in FLAGGED]
     unclear = [r for r in rows if r.verdict == UNCLEAR]
     if changed:
@@ -69,6 +70,9 @@ def render(suite: Suite, change: ToolDiff | None, cases: list[Case], rows: list[
     for row in rows:
         lines.append(f"| {row.group} | {_pct(row.base_k, row.base_n)} | "
                      f"{_pct(row.head_k, row.head_n)} | {_pts(row)} | {row.verdict} |")
+
+    if note:
+        lines += ["", note]
 
     for row in changed:
         if not row.moves:

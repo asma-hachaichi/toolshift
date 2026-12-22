@@ -7,7 +7,7 @@ can quietly change what the model does, while the code compiles and the tests pa
 runs the same prompts against your server's tools on the main branch and on your change, and
 tells you which tools now get picked more or less often, with a margin of error.
 
-> Status: v0.3: the command-line tool, a GitHub Action that comments on pull requests, and a
+> Status: v0.4: the command-line tool, a GitHub Action that comments on pull requests, and a
 > skill that drafts the test cases.
 
 ## What it catches
@@ -18,7 +18,7 @@ changed, so ordinary tests would still pass. Claude stopped picking the tool:
 
 | Expected tool | Main | This change | Change | Verdict |
 | --- | --- | --- | --- | --- |
-| close_ticket | 100% (30/30) | 0% (0/30) | -100 ±16 pts | Changed |
+| close_ticket | 100% (30/30) | 0% (0/30) | -100 ±23 pts | Changed |
 
 It wrote to the customer with another tool first instead. The [example](examples/helpdesk)
 shows how to repeat this. It is a strong case, chosen because the tools overlap: where a
@@ -32,17 +32,22 @@ tool's name already says it all, the same kind of edit often changes little.
 3. **Run** each affected prompt several times per side. Tools are never executed: setup tools
    you list under `stubs` get a canned reply so the model moves past them, and the first call
    to any other tool is recorded as the model's pick.
-4. **Compare** pass rates per expected tool. A change is flagged only when the 95% interval
-   for the difference leaves out zero and the measured move is at least 10 points. Each tool
-   group gets one of five verdicts:
+4. **Compare** pass rates per expected tool. A change is flagged only when the measured move is
+   at least 10 points and the interval around it leaves out zero.
+5. **Run more where it is unclear.** A group that moved but could still be noise gets twice the
+   runs, then twice again (5, 10, 20 per prompt and side). Clear results cost nothing extra.
+   Looking more than once would raise false alarms, so the interval is wider (98.4%): a tool
+   group that did not really change is flagged at most about 4% of the time.
+
+   Each tool group gets one of five verdicts:
 
    | Verdict | Means |
    | --- | --- |
    | Changed | The pick rate moved by 10 points or more, and it is not noise. |
    | Shifted between tools | Still passing, but where a prompt accepts several tools, the model now favors a different one. |
-   | Not enough data | The rate moved by 10 points or more, but it could still be noise. |
+   | Not enough data | The rate moved by 10 points or more, but it could still be noise, even after the extra runs. |
    | No sign of change | The rate moved less than 10 points, with too few runs to rule out a move as big as the margin shown. |
-   | No real change | Any move is surely under 10 points. Needs about 35 runs per side. |
+   | No real change | Any move is surely under 10 points. Needs 53 runs per side or more. |
 
 ## Quick start
 
@@ -64,7 +69,8 @@ and every comparison then says "no tool changed". Setting `env: { PYTHONPATH: sr
 suite makes each checkout load its own `src` folder.
 
 `run` and `calibrate` print how many model runs they plan and refuse to go over `--max-runs`
-(400 by default). `--out report.md` also saves the report as UTF-8, which is the clean way to
+(400 by default), extra runs included. `--max-repeats` sets how far an unclear group may grow, up
+to 4 times the repeats; set it to the repeats to turn extra runs off. `--out report.md` also saves the report as UTF-8, which is the clean way to
 keep it from Windows PowerShell 5.1. `--no-system-prompt` leaves out the suite's system prompt,
 to see how much of the tool choice comes from it rather than from the tools.
 
@@ -158,6 +164,7 @@ model: claude-opus-5-5
 effort: medium
 system_prompt_file: SKILL.md   # optional: what the model sees in production
 repeats: 5
+max_repeats: 20                # optional: an unclear group may grow to this (default 4x repeats)
 max_turns: 3
 
 stubs:                          # setup tools: canned replies, never executed

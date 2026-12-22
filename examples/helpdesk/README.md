@@ -30,7 +30,7 @@ On 22 December 2026, with `claude-opus-5-5` at medium effort through Claude Code
 
 | Expected tool | Main | This change | Change | Verdict |
 | --- | --- | --- | --- | --- |
-| close_ticket | 100% (30/30) | 0% (0/30) | -100 ±16 pts | Changed |
+| close_ticket | 100% (30/30) | 0% (0/30) | -100 ±23 pts | Changed |
 
 Asked "102 is sorted, we reissued the invoice with the right VAT. Wrap it up and let them
 know.", the model used to close the ticket, which emails the customer. After the edit it

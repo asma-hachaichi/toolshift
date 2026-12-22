@@ -119,9 +119,9 @@ def _cmd_diff(args) -> int:
     return 0
 
 
-def _plan(n_cases: int, repeats: int, sides: int, max_runs: int, shape: str = "") -> int:
+def _plan(n_cases: int, repeats: int, sides: int, max_runs: int) -> int:
     planned = n_cases * repeats * sides
-    shape = shape or f"{n_cases} cases x {repeats} runs" + (f" x {sides} sides" if sides > 1 else "")
+    shape = f"{n_cases} cases x {repeats} runs" + (f" x {sides} sides" if sides > 1 else "")
     print(f"Planned: {shape} = {planned} model runs.", file=sys.stderr)
     if planned > max_runs:
         print(f"That is over --max-runs {max_runs}; nothing was run.", file=sys.stderr)
@@ -159,6 +159,18 @@ def _fails(rows: list[stats.Row], fail_on: str) -> bool:
     return False
 
 
+def _max_repeats(args, suite, repeats: int) -> int:
+    """How many runs per case and side an unclear result may grow to."""
+    limit = stats.MAX_GROWTH * repeats
+    most = args.max_repeats or suite.max_repeats
+    if most is None:
+        return limit
+    if args.max_repeats and most > limit:
+        raise ValueError(f"--max-repeats can be at most {stats.MAX_GROWTH} times the repeats "
+                         f"({limit} here): the verdicts are worked out for that.")
+    return max(repeats, min(most, limit))
+
+
 def _cmd_run(args) -> int:
     suite = _load(args)
     base_snap, head_snap = snapshot.load(args.base), snapshot.load(args.head)
@@ -170,43 +182,76 @@ def _cmd_run(args) -> int:
         _finish(text, args, {"ran": False, "failed": False, "rows": []})
         return 0
     repeats = args.repeats or suite.repeats
+    most = _max_repeats(args, suite, repeats)
     # The cache key needs the backend's label; the API client waits until the plan is allowed
     backend, label = _backend(args, suite) if args.backend == "claude-code" else (None, "Claude API")
 
     # Main's side can come from earlier pull requests: same snapshot, same everything else
     cache = ResultsCache(args.base_results) if args.base_results else None
-    keys = {c.id: case_key(suite, c, base_snap, repeats, label) for c in cases}
-    base: dict[str, list] = {}
-    if cache:
-        for case in cases:
-            runs = cache.get(keys[case.id])
-            if runs is not None:
-                base[case.id] = runs
-    todo = [c for c in cases if c.id not in base]
-    if base:
-        print(f"Main's side of {len(base)} of {len(cases)} cases comes from the cache.",
+    keys = {c.id: case_key(suite, c, base_snap, label) for c in cases}
+    saved = {c.id: (cache.get(keys[c.id]) or []) if cache else [] for c in cases}
+    reusable = [c for c in cases if len(saved[c.id]) >= repeats]
+    if reusable:
+        print(f"Main's side of {len(reusable)} of {len(cases)} cases comes from the cache.",
               file=sys.stderr)
-    shape = (f"{len(cases)} cases x {repeats} runs on this change"
-             + (f" + {len(todo)} x {repeats} on main" if todo else ", main from the cache"))
-    if _plan(len(cases) + len(todo), repeats, 1, args.max_runs, shape) < 0:
+    on_main = sum(max(0, repeats - len(saved[c.id])) for c in cases)
+    planned = len(cases) * repeats + on_main
+    counted = sum(c.reviewed and not c.holdout for c in cases)
+    worst = min(args.max_runs, planned + 2 * (most - repeats) * counted)
+    print(f"Planned: {len(cases)} cases x {repeats} runs on this change"
+          + (f" + {on_main} runs on main" if on_main else ", main from the cache")
+          + f" = {planned} model runs"
+          + (f", up to {worst} if results are unclear." if worst > planned else "."),
+          file=sys.stderr)
+    if planned > args.max_runs:
+        print(f"That is over --max-runs {args.max_runs}; nothing was run.", file=sys.stderr)
         return 2
     if backend is None:
         backend, label = _backend(args, suite)
 
-    async def both():
-        fresh = await run_cases(backend, suite, todo, base_snap, repeats, _concurrency(args))
-        head = await run_cases(backend, suite, cases, head_snap, repeats, _concurrency(args))
-        return fresh, head
+    main = {c.id: list(saved[c.id]) for c in cases}  # every run we have, used or not
+    head: dict[str, list] = {c.id: [] for c in cases}
+    size = {c.id: repeats for c in cases}  # runs per side each case is judged on
+    z = stats.Z_GROWING if most > repeats else stats.Z
 
-    fresh, head = asyncio.run(both())
-    base.update(fresh)
+    async def measure():
+        """Run every case, then double the runs of unclear groups until clear or at the limit."""
+        spent, grown, note = 0, list(cases), ""
+        while True:
+            more_main = {c.id: max(0, size[c.id] - len(main[c.id])) for c in grown}
+            more_head = {c.id: size[c.id] - len(head[c.id]) for c in grown}
+            for side, snap, more in ((main, base_snap, more_main), (head, head_snap, more_head)):
+                fresh = await run_cases(backend, suite, grown, snap, more, _concurrency(args))
+                for case_id, runs in fresh.items():
+                    side[case_id] += runs
+            spent += sum(more_main.values()) + sum(more_head.values())
+            base = {case_id: runs[:size[case_id]] for case_id, runs in main.items()}
+            rows = stats.compare(cases, base, head, args.min_effect, z)
+            grown = [c for c in stats.need_more(cases, rows) if size[c.id] < most]
+            if not grown:
+                return base, rows, note
+            bigger = {c.id: min(2 * size[c.id], most) for c in grown}
+            cost = sum(bigger[c.id] - size[c.id] + max(0, bigger[c.id] - len(main[c.id]))
+                       for c in grown)
+            if spent + cost > args.max_runs:
+                return base, rows, (f" More would have passed the limit of "
+                                    f"{args.max_runs} model runs.")
+            print(f"Unclear so far: {', '.join(sorted({c.group for c in grown}))}. "
+                  f"Adding {cost} runs.", file=sys.stderr)
+            size.update(bigger)
+
+    base, rows, note = asyncio.run(measure())
     if cache:
-        for case_id, runs in fresh.items():
-            cache.put(keys[case_id], runs)
+        for case_id, runs in main.items():
+            if len(runs) > len(saved[case_id]):
+                cache.put(keys[case_id], runs)
         cache.save()
-    rows = stats.compare(cases, base, head, args.min_effect)
-    reused = (len(cases) - len(todo)) * repeats
-    text = report.render(suite, change, cases, rows, base, head, backend=label, reused=reused)
+    reused = sum(min(len(saved[c.id]), size[c.id]) for c in cases)
+    if max(size.values()) > repeats:
+        note = (f"Unclear results got extra runs: up to {max(size.values())} per prompt and side, "
+                f"instead of {repeats}." + note)
+    text = report.render(suite, change, cases, rows, base, head, backend=label, reused=reused,
+                         note=note.strip())
     failed = _fails(rows, args.fail_on)
     if failed:
         text += f"\nThis check fails: --fail-on {args.fail_on}.\n"
@@ -289,6 +334,9 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--base-results",
                            help="a cache file of main's results: reused when nothing that "
                                 "affects them changed, updated with any new ones")
+            p.add_argument("--max-repeats", type=int,
+                           help="runs per case per side an unclear result may grow to (default: "
+                                "the suite's, or 4 times the repeats; the repeats turn it off)")
             p.add_argument("--fail-on", choices=["never", "regression", "any-change"],
                            default="never",
                            help="exit 1 when a tool group really dropped (regression) or was "

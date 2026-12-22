@@ -134,9 +134,10 @@ class ApiBackend:
                               system_prompt(snapshot, suite.system_prompt))
 
 
-async def run_cases(backend: Any, suite: Suite, cases: list[Case], snapshot: dict, repeats: int,
+async def run_cases(backend: Any, suite: Suite, cases: list[Case], snapshot: dict,
+                    repeats: int | dict[str, int],
                     concurrency: int = 8) -> dict[str, list[RunResult]]:
-    """Every case `repeats` times against one snapshot's tools, at most `concurrency` at once.
+    """Every case `repeats` times (one number, or one per case id) against one snapshot's tools, at most `concurrency` at once.
 
     `backend` has `async run(suite, case, snapshot) -> RunResult`: ApiBackend, or
     ClaudeCodeBackend from `toolshift.claude_code`.
@@ -151,7 +152,8 @@ async def run_cases(backend: Any, suite: Suite, cases: list[Case], snapshot: dic
                 return RunResult(case=case.id, outcome="error",
                                  detail=f"{type(exc).__name__}: {exc}")
 
-    jobs = [one(case) for case in cases for _ in range(repeats)]
+    times = repeats if isinstance(repeats, dict) else {case.id: repeats for case in cases}
+    jobs = [one(case) for case in cases for _ in range(times[case.id])]
     results: dict[str, list[RunResult]] = {case.id: [] for case in cases}
     for run in await asyncio.gather(*jobs):
         results[run.case].append(run)
