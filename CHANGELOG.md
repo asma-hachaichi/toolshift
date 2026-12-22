@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The Action's status no longer says "See the toolshift comment" when no questions were run and
+  there is no comment. It says there was nothing to test.
+
 ## 0.4.1
 
 - On PyPI: `pip install toolshift`. No change in how it works.

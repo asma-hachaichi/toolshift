@@ -2,6 +2,7 @@
 
     python github.py verify  toolshift-in/pr.json   # prints the PR number, or fails
     python github.py status  <state> <description>
+    python github.py passed  toolshift-results.json  # a success status that fits what happened
     python github.py comment <pr number> toolshift-report.md toolshift-results.json
     python github.py cache-run                      # an earlier run holding main's results
 
@@ -88,12 +89,22 @@ def status(state: str, description: str) -> None:
              "target_url": run_url()})
 
 
+def _ran(results_file: str) -> bool:
+    """Whether any question was asked. If the file can't be read, assume so and show the report."""
+    try:
+        return json.loads(Path(results_file).read_text(encoding="utf-8")).get("ran", True)
+    except (OSError, ValueError):
+        return True
+
+
+def passed(results_file: str) -> None:
+    # Without a run there may be no comment to point at
+    status("success", "See the toolshift comment" if _ran(results_file)
+           else "Nothing to test: no tool change that the suite covers")
+
+
 def comment(number: str, report_file: str, results_file: str) -> None:
     report = Path(report_file).read_text(encoding="utf-8")
-    try:
-        ran = json.loads(Path(results_file).read_text(encoding="utf-8")).get("ran", True)
-    except (OSError, ValueError):
-        ran = True
     if len(report) > MAX_BODY:
         report = report[:MAX_BODY] + "\n\n(cut short; the full report is in the job summary)\n"
     body = f"{MARKER}\n{report}\n[Run details]({run_url()})\n"
@@ -105,7 +116,7 @@ def comment(number: str, report_file: str, results_file: str) -> None:
         gh(f"repos/{repo()}/issues/comments/{existing[0]}", "--method", "PATCH",
            data={"body": body})
         print(f"Updated the toolshift comment on #{number}.")
-    elif ran:
+    elif _ran(results_file):
         gh(f"repos/{repo()}/issues/{number}/comments", "--method", "POST", data={"body": body})
         print(f"Posted a toolshift comment on #{number}.")
     else:
@@ -114,4 +125,4 @@ def comment(number: str, report_file: str, results_file: str) -> None:
 
 if __name__ == "__main__":
     command, *rest = sys.argv[1:]
-    {"verify": verify, "status": status, "comment": comment, "cache-run": cache_run}[command](*rest)
+    {"verify": verify, "status": status, "passed": passed, "comment": comment, "cache-run": cache_run}[command](*rest)

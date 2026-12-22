@@ -180,7 +180,7 @@ runs:
         FAIL_ON: ${{ inputs.fail-on }}
       run: |
         case "$CODE" in
-          0) python "$GITHUB_ACTION_PATH/github.py" status success "See the toolshift comment" ;;
+          0) python "$GITHUB_ACTION_PATH/github.py" passed toolshift-results.json ;;
           1) python "$GITHUB_ACTION_PATH/github.py" status failure "Tool choice changed (fail-on: $FAIL_ON)" ;;
           *) python "$GITHUB_ACTION_PATH/github.py" status error "toolshift could not finish; see the run" ;;
         esac

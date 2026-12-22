@@ -77,6 +77,15 @@ def test_status_names_the_check_and_links_the_run(helper):
     assert data["target_url"] == "https://github.com/o/r/actions/runs/7"
 
 
+def test_a_passing_status_mentions_the_comment_only_when_something_ran(helper, tmp_path):
+    results = tmp_path / "results.json"
+    for ran, words in ((True, "See the toolshift comment"), (False, "Nothing to test")):
+        results.write_text(json.dumps({"ran": ran}))
+        helper.passed(str(results))
+        _, data = helper.calls[-1]
+        assert data["state"] == "success" and data["description"].startswith(words)
+
+
 def test_mains_results_come_only_from_earlier_runs_of_the_evaluate_workflow(helper, capsys,
                                                                              monkeypatch):
     monkeypatch.setenv("GITHUB_RUN_ID", "30")

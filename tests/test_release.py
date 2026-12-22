@@ -21,6 +21,6 @@ def test_example_workflows_use_this_version():
                           path.read_text(encoding="utf-8")) == [__version__]
 
 
-def test_changelog_starts_with_this_version():
+def test_changelog_starts_with_this_version_or_unreleased_changes():
     text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert re.search(r"^## (.+)$", text, re.M).group(1) == __version__
+    assert re.search(r"^## (.+)$", text, re.M).group(1) in (__version__, "Unreleased")
