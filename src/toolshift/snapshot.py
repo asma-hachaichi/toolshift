@@ -43,26 +43,37 @@ def make(tools: list[Any], instructions: str | None = None) -> dict:
     }
 
 
-async def take(command: list[str], env: dict[str, str] | None = None,
-               cwd: str | Path | None = None) -> dict:
-    """Start a stdio MCP server, list its tools, and return a snapshot."""
+def connect(command: list[str], env: dict[str, str] | None = None,
+            cwd: str | Path | None = None) -> Any:
+    """A client for a stdio MCP server; `async with` starts the server and stops it."""
     from mcp import Client, StdioServerParameters  # imported here so tests need no server
 
-    params = StdioServerParameters(
+    return Client(StdioServerParameters(
         command=command[0],
         args=command[1:],
         env={**os.environ, **(env or {})},
         cwd=str(cwd) if cwd else None,
-    )
-    async with Client(params) as client:
+    ))
+
+
+async def take(command: list[str], env: dict[str, str] | None = None,
+               cwd: str | Path | None = None) -> dict:
+    """Start a stdio MCP server, list its tools, and return a snapshot."""
+    async with connect(command, env, cwd) as client:
         listed = await client.list_tools()
         instructions = client.instructions
     return make(listed.tools, instructions)
 
 
+def write(path: str | Path, text: str) -> None:
+    """Write an output file as UTF-8, creating its folder if needed."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
 def save(snapshot: dict, path: str | Path) -> None:
-    Path(path).write_text(json.dumps(snapshot, indent=2, ensure_ascii=False) + "\n",
-                          encoding="utf-8")
+    write(path, json.dumps(snapshot, indent=2, ensure_ascii=False) + "\n")
 
 
 def load(path: str | Path) -> dict:

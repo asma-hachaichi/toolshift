@@ -43,10 +43,38 @@ toolshift calibrate --config toolshift.yaml --snapshot main.json   # noise floor
 toolshift run --config toolshift.yaml --base main.json --head pr.json
 ```
 
+Check that each side runs its own code. If your server is installed in the environment (with
+`pip install -e .`, say), `python -m my_server` can load that installed copy from both folders,
+and every comparison then says "no tool changed". Setting `env: { PYTHONPATH: src }` in the
+suite makes each checkout load its own `src` folder.
+
 `run` and `calibrate` print how many model runs they plan and refuse to go over `--max-runs`
 (400 by default). `--out report.md` also saves the report as UTF-8, which is the clean way to
 keep it from Windows PowerShell 5.1. `--no-system-prompt` leaves out the suite's system prompt,
 to see how much of the tool choice comes from it rather than from the tools.
+
+## Let an AI assistant draft the cases
+
+[`skills/toolshift-cases`](skills/toolshift-cases/SKILL.md) is a skill that writes a first
+suite for your server: it reads the tools, finds the ones a model could mix up, records the
+setup tools' replies, drafts the questions and shows them to you for approval. In Claude Code,
+copy the folder into `~/.claude/skills/` and ask for "toolshift test cases for my MCP server".
+It is one plain Markdown file, so you can also hand it to another coding assistant.
+
+Drafted cases carry `reviewed: false`. toolshift runs them but leaves them out of its verdicts
+until you agree with the expected tool and remove the flag. Use the skill for a new suite or a
+new tool, not to rewrite cases after a description changes: questions fitted to the new wording
+would hide the very thing you are testing for.
+
+It uses two commands you can also run yourself. Neither calls a model:
+
+```shell
+toolshift record --config toolshift.yaml --calls stubs/calls.yaml        # save setup tools' real replies
+toolshift check --config toolshift.yaml --snapshot main.json   # typos, impossible cases, gaps
+```
+
+`record` is the only command that runs your tools. It refuses any the server marks as
+destructive; point it at sample data all the same.
 
 ## Two ways to call the model
 

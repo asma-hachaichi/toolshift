@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- A skill, `skills/toolshift-cases`, that has an AI assistant draft a server's test cases for
+  you to review.
+- `toolshift record` saves setup tools' real replies as stub files, from a short list of calls.
+- `toolshift check` finds cases that can never pass, tools no case covers, and prompts that
+  give the tool's name away, without calling a model.
+- `toolshift snapshot` works on a suite that has no cases yet.
+
 ## 0.2.0
 
 A GitHub Action: toolshift now comments on each pull request that changes a tool.

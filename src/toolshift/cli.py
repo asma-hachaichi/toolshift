@@ -1,7 +1,9 @@
-"""Command line: snapshot, diff, run, calibrate.
+"""Command line: snapshot, record, check, diff, run, calibrate.
 
     toolshift snapshot --config toolshift.yaml --server-dir ../main-checkout --out main.json
     toolshift snapshot --config toolshift.yaml --out pr.json
+    toolshift record --config toolshift.yaml --calls stubs/calls.yaml
+    toolshift check --config toolshift.yaml --snapshot main.json
     toolshift diff main.json pr.json
     toolshift run --config toolshift.yaml --base main.json --head pr.json
     toolshift calibrate --config toolshift.yaml --snapshot main.json
@@ -16,7 +18,8 @@ import sys
 from dataclasses import asdict, replace
 from pathlib import Path
 
-from . import __version__, report, snapshot, stats, suite as suite_mod
+from . import __version__, record, report, snapshot, stats, suite as suite_mod
+from .check import check
 from .diff import diff
 from .cache import ResultsCache, case_key
 from .runner import run_cases
@@ -46,16 +49,24 @@ def _concurrency(args) -> int:
     return args.concurrency or (4 if args.backend == "claude-code" else 8)
 
 
-def _cmd_snapshot(args) -> int:
-    suite = suite_mod.load(args.config)
+def _with_server(args, suite, job):
+    """Run `job(cwd)`, which talks to the real server. None, with one clear line, if it can't."""
     cwd = Path(args.server_dir).resolve() if args.server_dir else suite.path.parent
     try:
-        snap = asyncio.run(snapshot.take(suite.command, suite.env, cwd))
+        return cwd, asyncio.run(job(cwd))
     except Exception as exc:  # the MCP client reports a dead server as nested task errors
-        print(f"toolshift: could not list tools from `{' '.join(suite.command)}` (in {cwd}). "
+        print(f"toolshift: could not use the server `{' '.join(suite.command)}` (in {cwd}). "
               "Check that this command starts the MCP server there; for a Python server, "
               f"that it is installed in this environment. ({type(exc).__name__})",
               file=sys.stderr)
+        return cwd, None
+
+
+def _cmd_snapshot(args) -> int:
+    suite = suite_mod.load(args.config, server_only=True)
+    cwd, snap = _with_server(args, suite,
+                             lambda cwd: snapshot.take(suite.command, suite.env, cwd))
+    if snap is None:
         return 2
     snapshot.save(snap, args.out)
     print(f"{len(snap['tools'])} tools from {' '.join(suite.command)} (in {cwd}) -> {args.out}",
@@ -63,9 +74,48 @@ def _cmd_snapshot(args) -> int:
     return 0
 
 
+def _cmd_record(args) -> int:
+    """Save setup tools' real replies as stub files. The one command that runs tools."""
+    suite = suite_mod.load(args.config, server_only=True)
+    calls = record.load_calls(args.calls)
+
+    async def job(cwd):
+        async with snapshot.connect(suite.command, suite.env, cwd) as client:
+            return await record.record(client, calls)
+
+    _, replies = _with_server(args, suite, job)
+    if replies is None:
+        return 2
+    for reply in replies:
+        if reply.problem:
+            print(f"toolshift: {reply.call.tool}: {reply.problem}. Stopped here.", file=sys.stderr)
+            return 1
+        path = suite.path.parent / reply.call.save
+        snapshot.write(path, reply.text)
+        print(f"{reply.call.tool} -> {path} ({len(reply.text):,} characters)", file=sys.stderr)
+        if record.has_home_path(reply.text):
+            print(f"  warning: {reply.call.save} contains your home folder's path; edit it out.",
+                  file=sys.stderr)
+    print("Read these before you commit them: they go into your repo and to the model.",
+          file=sys.stderr)
+    return 0
+
+
+def _cmd_check(args) -> int:
+    suite = suite_mod.load(args.config)
+    errors, warnings = check(suite, snapshot.load(args.snapshot))
+    for line in [f"error: {e}" for e in errors] + [f"warning: {w}" for w in warnings]:
+        print(line)
+    print(f"{len(suite.cases)} cases, {len(errors)} errors, {len(warnings)} warnings.")
+    return 1 if errors else 0
+
+
 def _cmd_diff(args) -> int:
     change = diff(snapshot.load(args.base), snapshot.load(args.head))
     print("\n".join(change.describe()) or "No tool changed.")
+    if change.empty:
+        print("If you expected a change, check that each folder's server runs its own code: an "
+              "installed copy of the package can win over the folder.", file=sys.stderr)
     return 0
 
 
@@ -86,10 +136,9 @@ def _runs(side: dict) -> dict:
 def _finish(text: str, args, payload: dict) -> int:
     print(text)
     if args.out:
-        Path(args.out).write_text(text, encoding="utf-8")
+        snapshot.write(args.out, text)
     if args.json:
-        Path(args.json).write_text(json.dumps(payload, indent=2, default=str) + "\n",
-                                   encoding="utf-8")
+        snapshot.write(args.json, json.dumps(payload, indent=2, default=str) + "\n")
     return 0
 
 
@@ -204,6 +253,17 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--server-dir", help="start the server here (default: the config's folder)")
     p.add_argument("--out", required=True)
     p.set_defaults(fn=_cmd_snapshot)
+
+    p = sub.add_parser("record", help="run setup tools for real and save their replies as stubs")
+    p.add_argument("--config", default="toolshift.yaml")
+    p.add_argument("--calls", required=True, help="YAML list of calls: tool, args, save")
+    p.add_argument("--server-dir", help="start the server here (default: the config's folder)")
+    p.set_defaults(fn=_cmd_record)
+
+    p = sub.add_parser("check", help="check the suite against a snapshot (no model calls)")
+    p.add_argument("--config", default="toolshift.yaml")
+    p.add_argument("--snapshot", required=True)
+    p.set_defaults(fn=_cmd_check)
 
     p = sub.add_parser("diff", help="show which tools changed between two snapshots")
     p.add_argument("base")

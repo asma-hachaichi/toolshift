@@ -145,13 +145,17 @@ def _expect(value: Any, where: str) -> frozenset[str] | None:
     raise _fail(where, "`expect` must be a tool name, a list of tool names, or `none`.")
 
 
-def load(path: str | Path) -> Suite:
+def load(path: str | Path, server_only: bool = False) -> Suite:
+    """Read a suite. `server_only` skips the cases and stubs, which a new suite may not have yet."""
     path = Path(path).resolve()
     base = path.parent
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     except yaml.YAMLError as exc:
         raise SuiteError(f"{path} is not valid YAML: {exc}") from exc
+
+    if server_only:
+        data = {"server": data.get("server")}
 
     server = data.get("server") or {}
     command = server.get("command")
@@ -197,7 +201,7 @@ def load(path: str | Path) -> Suite:
             reviewed=bool(raw.get("reviewed", True)),
             stubs=_stubs(raw.get("stubs"), base, f"{where}.stubs"),
         ))
-    if not cases:
+    if not cases and not server_only:
         raise _fail("cases", "the suite has no cases.")
 
     return Suite(

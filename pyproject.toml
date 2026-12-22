@@ -30,7 +30,7 @@ path = "src/toolshift/__init__.py"  # the one place the version lives
 packages = ["src/toolshift"]
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/examples", "/README.md", "/LICENSE", "/pyproject.toml", "/CHANGELOG.md"]
+include = ["/src", "/tests", "/examples", "/skills", "/README.md", "/LICENSE", "/pyproject.toml", "/CHANGELOG.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
