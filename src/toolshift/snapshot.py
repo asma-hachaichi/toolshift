@@ -27,6 +27,11 @@ def tool_dict(tool: Any) -> dict:
     return {key: raw[key] for key in FIELDS if raw.get(key) not in (None, {}, "")}
 
 
+def _hash(content: dict) -> str:
+    canonical = json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 def make(tools: list[Any], instructions: str | None = None) -> dict:
     """A snapshot from a list of tools, in a stable order with a hash of its content.
 
@@ -35,12 +40,7 @@ def make(tools: list[Any], instructions: str | None = None) -> dict:
     """
     items = sorted((tool_dict(t) for t in tools), key=lambda t: t["name"])
     content = {"instructions": instructions or "", "tools": items}
-    canonical = json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return {
-        "toolshift": FORMAT,
-        "hash": hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
-        **content,
-    }
+    return {"toolshift": FORMAT, "hash": _hash(content), **content}
 
 
 def connect(command: list[str], env: dict[str, str] | None = None,
@@ -77,9 +77,15 @@ def save(snapshot: dict, path: str | Path) -> None:
 
 
 def load(path: str | Path) -> dict:
+    """Read a snapshot. Its hash is worked out again, never taken from the file.
+
+    The file can come from a job that ran a pull request's code, and main's saved results are
+    filed under this hash: a forged one would store fake results for later pull requests.
+    """
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     if data.get("toolshift") != FORMAT or not isinstance(data.get("tools"), list):
         raise ValueError(f"{path} is not a toolshift snapshot (format {FORMAT}).")
+    data["hash"] = _hash({"instructions": data.get("instructions") or "", "tools": data["tools"]})
     return data
 
 

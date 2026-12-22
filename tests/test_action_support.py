@@ -67,3 +67,23 @@ def test_text_a_pull_request_controls_cannot_format_the_comment():
     assert safe("x | **PASS** [a](http://b) <img>") == (
         r"x \| \*\*PASS\*\* \[a\]\(http:" "\u200b" r"//b\) \<img\>")  # and the link stays dead
     assert safe("two\nlines") == "two lines"
+
+
+def test_a_forged_snapshot_cannot_store_results_for_main(tmp_path, monkeypatch):
+    config, a, b, llm = deprecation_pr(tmp_path)
+    monkeypatch.setattr(cli, "_client", lambda: llm)
+    real = json.loads(a.read_text(encoding="utf-8"))
+    forged = json.loads(b.read_text(encoding="utf-8"))  # other tools, filed under main's hash
+    forged["hash"] = real["hash"]
+    fake = tmp_path / "forged.json"
+    fake.write_text(json.dumps(forged), encoding="utf-8")
+    cache = str(tmp_path / "cache.json")
+
+    cli.main(["run", "--config", str(config), "--base", str(fake), "--head", str(a),
+              "--base-results", cache])
+    out = tmp_path / "results.json"
+    cli.main(["run", "--config", str(config), "--base", str(a), "--head", str(b),
+              "--base-results", cache, "--json", str(out)])
+    main_side = json.loads(out.read_text(encoding="utf-8"))["base"]["c"]
+    assert all(r["outcome"] == "pass" for r in main_side)  # main's own runs, not the forged ones
+    assert snapshot.load(a)["hash"] == real["hash"]

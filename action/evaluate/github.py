@@ -62,13 +62,15 @@ def cache_run() -> None:
     """Print the id of the latest earlier run of this workflow that kept main's results.
 
     GitHub gives workflows started by pull requests a read-only Actions cache, so main's
-    results travel as an artifact instead. Only runs of this same workflow are searched:
-    it runs the default branch's code, while a pull request's own jobs could upload an
-    artifact of the same name holding fake results.
+    results travel as an artifact instead. Only this same workflow's `workflow_run` runs are
+    searched: GitHub always starts those from the default branch's code. A pull request's own
+    jobs could upload an artifact of the same name holding fake results, and so could this
+    workflow itself, if a pull request edits it to run on `pull_request`.
     """
     current = os.environ["GITHUB_RUN_ID"]
     workflow = gh(f"repos/{repo()}/actions/runs/{current}", "--jq", ".workflow_id").strip()
-    runs = gh(f"repos/{repo()}/actions/workflows/{workflow}/runs?status=completed&per_page=20",
+    runs = gh(f"repos/{repo()}/actions/workflows/{workflow}/runs"
+              "?status=completed&event=workflow_run&per_page=20",
               "--jq", ".workflow_runs[].id").split()
     for run in runs:
         if run == current:

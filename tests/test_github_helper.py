@@ -91,3 +91,11 @@ def test_mains_results_come_only_from_earlier_runs_of_the_evaluate_workflow(help
     helper.replies = ["555\n", "30\n", ""]  # the first run ever: nothing to reuse
     helper.cache_run()
     assert capsys.readouterr().out.strip() == ""
+
+
+def test_mains_results_come_only_from_runs_of_the_default_branch(helper, capsys):
+    helper.replies = ["55\n", "7\n6\n5\n", "toolshift-results\n", "toolshift-main-results\n"]
+    helper.cache_run()
+    assert capsys.readouterr().out.strip() == "5"  # skips this run and one with no such artifact
+    listing = helper.calls[1][0][0]
+    assert listing.startswith("repos/o/r/actions/workflows/55/runs?") and "event=workflow_run" in listing

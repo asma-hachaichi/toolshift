@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1
+
+- Security fix: a pull request could store fake results for main, which later pull requests
+  were then compared with. toolshift trusted the hash written in an uploaded snapshot; it now
+  works the hash out from the tools themselves. It also trusted any run of the evaluate
+  workflow, even one started from a pull request's edited copy; it now accepts only runs GitHub
+  started from the default branch. Affects the GitHub Action in 0.2.0 and 0.3.0.
+
 ## 0.3.0
 
 An AI assistant can now draft your test cases, and there is a demo to try toolshift on.

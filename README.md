@@ -143,6 +143,9 @@ What to expect:
 - **`fail-on`** is `never` by default: the comment and a passing status, nothing blocks.
   `regression` fails the `toolshift` status when a tool group really dropped; `any-change`
   fails it on any flag. Make the status required in branch protection to block merging.
+- **It catches accidents, not sabotage.** The tool lists come from a job that runs the pull
+  request's own code, so its author could fake that pull request's result. They cannot reach
+  your credential or change what later pull requests are compared with.
 - Tool names and descriptions from the pull request are escaped in the comment, so a
   description cannot fake a passing table.
 
