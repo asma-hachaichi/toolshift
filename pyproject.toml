@@ -20,6 +20,11 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 
+[project.urls]
+Homepage = "https://github.com/asma-hachaichi/toolshift"
+Issues = "https://github.com/asma-hachaichi/toolshift/issues"
+Author = "https://asma-hachaichi.github.io/portfolio/"
+
 [project.scripts]
 toolshift = "toolshift.cli:main"
 

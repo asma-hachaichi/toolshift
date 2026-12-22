@@ -197,3 +197,8 @@ duplicates" matches `find_duplicates` by name and proves nothing. See
 python -m pip install -e ".[dev]"
 python -m pytest -q
 ```
+
+## Author
+
+Built by [Asma Hachaichi](https://asma-hachaichi.github.io/portfolio/), an AI engineer who builds
+AI agents, MCP servers and the model-in-the-loop evals that test them.
