@@ -215,6 +215,10 @@ def _cmd_run(args) -> int:
     return 1 if failed else 0
 
 
+def _calibrate_json(rows: list[stats.Row], first: dict, second: dict) -> dict:
+    return {"rows": [asdict(r) for r in rows], "first": _runs(first), "second": _runs(second)}
+
+
 def _cmd_calibrate(args) -> int:
     """Main against itself. Anything flagged here is noise, so it should flag nothing."""
     suite = _load(args)
@@ -236,11 +240,13 @@ def _cmd_calibrate(args) -> int:
     text = report.render(suite, None, cases, rows, first, second, title="toolshift calibrate",
                          backend=label)
     flagged = sum(r.verdict in stats.FLAGGED for r in rows)
+    if not rows:
+        noise = "Noise floor: not measured, because no case counts toward a verdict yet."
+        return _finish(f"{text}\n{noise}\n", args, _calibrate_json(rows, first, second))
     text += (f"\nNoise floor: {flagged} of {len(rows)} groups flagged with no change at all. "
              + ("Good: the suite is quiet enough to trust." if not flagged else
                 "Add cases or repeats before trusting a real run."))
-    return _finish(text, args, {"rows": [asdict(r) for r in rows], "first": _runs(first),
-                                "second": _runs(second)})
+    return _finish(text, args, _calibrate_json(rows, first, second))
 
 
 def main(argv: list[str] | None = None) -> int:

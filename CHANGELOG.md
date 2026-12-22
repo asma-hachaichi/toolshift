@@ -1,13 +1,23 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
+
+An AI assistant can now draft your test cases, and there is a demo to try toolshift on.
 
 - A skill, `skills/toolshift-cases`, that has an AI assistant draft a server's test cases for
   you to review.
+- `examples/helpdesk`: a demo server with overlapping tools, where shortening one description
+  takes a tool from 30 of 30 right picks to 0 of 30.
 - `toolshift record` saves setup tools' real replies as stub files, from a short list of calls.
 - `toolshift check` finds cases that can never pass, tools no case covers, and prompts that
   give the tool's name away, without calling a model.
-- `toolshift snapshot` works on a suite that has no cases yet.
+- `toolshift snapshot` works on a suite that has no cases yet, and output folders are created.
+- `toolshift diff` and the README warn about a trap: an installed copy of your server can load
+  for both sides, so a real change shows as none.
+- When the model picks no tool where one was expected, the report quotes what it said instead.
+- A run where every case is a holdout or unreviewed now says it reached no verdict. It used to
+  say "no change in tool choice", and `calibrate` called the suite quiet enough to trust.
+- Web links and @names in text from a pull request can no longer go live in the comment.
 
 ## 0.2.0
 

@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: asma-hachaichi/toolshift/action/evaluate@v0.2.0
+      - uses: asma-hachaichi/toolshift/action/evaluate@v0.3.0
         with:
           config: toolshift.yaml
           # One of these two repository secrets:

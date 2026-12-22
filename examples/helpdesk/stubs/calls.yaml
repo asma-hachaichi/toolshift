@@ -1,0 +1,9 @@
+- tool: get_ticket
+  args: { ticket_id: 101 }
+  save: stubs/ticket_101.json
+- tool: get_ticket
+  args: { ticket_id: 102 }
+  save: stubs/ticket_102.json
+- tool: get_ticket
+  args: { ticket_id: 103 }
+  save: stubs/ticket_103.json

@@ -19,6 +19,7 @@ from .snapshot import model_tools, system_prompt
 from .suite import Case, StubReply, Suite
 
 MAX_TOKENS = 16000
+MAX_SAID = 1000  # characters kept of an answer that picked no tool
 NO_STUB = '{"error": "toolshift: no stub reply matches these arguments"}'
 
 
@@ -33,6 +34,7 @@ class RunResult:
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
     detail: str = ""
+    said: str = ""  # what the model answered when it picked no tool
 
     @property
     def counted(self) -> bool:
@@ -98,6 +100,9 @@ async def run_once(llm: Any, suite: Suite, case: Case, tools: list[dict],
             if picks or not calls:
                 run.picks = [name for name, _ in picks]
                 run.outcome = "pass" if case.passes(picks) else "fail"
+                if not picks:
+                    run.said = "\n".join(b.text for b in response.content
+                                         if getattr(b, "type", "") == "text")[:MAX_SAID]
                 return run
 
             # Only setup tools were called: answer them all in one message, then go on.

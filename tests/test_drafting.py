@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
 from pathlib import Path
@@ -123,6 +124,22 @@ cases:
     assert "leaky: the prompt contains the tool name find_dupes" in text
     assert "no case expects detect_pii" in text and "load_file" not in text
     assert "no case expects `none`" in text and "1 of 3 cases are not reviewed" in text
+
+
+def test_the_helpdesk_example_matches_its_server():
+    folder = Path(__file__).resolve().parents[1] / "examples" / "helpdesk"
+    suite = suite_mod.load(folder / "toolshift.yaml")
+    calls = record.load_calls(folder / "stubs" / "calls.yaml")
+
+    async def job():
+        async with snapshot.connect([sys.executable, "helpdesk_server.py"], cwd=folder) as client:
+            return (snapshot.make((await client.list_tools()).tools),
+                    await record.record(client, calls))
+    snap, replies = asyncio.run(job())
+    assert check(suite, snap)[0] == []
+    assert [r.problem for r in replies] == ["", "", ""]
+    for reply in replies:  # the committed stubs are what the server really says
+        assert (folder / reply.call.save).read_text(encoding="utf-8") == reply.text
 
 
 def test_check_passes_the_example_suite():

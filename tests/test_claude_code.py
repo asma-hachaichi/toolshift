@@ -118,6 +118,7 @@ def test_answer_without_tools_and_turn_limit(tmp_path):
     answer = {"type": "assistant", "message": {"id": "m1", "content": [{"type": "text", "text": "Paris"}]}}
     _, run = watch(tmp_path, events(init(), answer, result()), expect="none")
     assert run.outcome == "pass" and run.input_tokens == 10 and run.cache_read_tokens == 900
+    assert run.said == "done"  # the session's final answer
 
     loops = [call(f"m{i}", "load_dataset") for i in range(5)]
     finished, run = watch(tmp_path, events(init(), *loops), max_turns=2)

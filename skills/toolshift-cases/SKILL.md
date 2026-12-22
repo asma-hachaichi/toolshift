@@ -141,6 +141,9 @@ What makes a case worth its runs:
   count, a model asked "are there duplicates?" may rightly answer from it and pick nothing,
   which counts as a miss. Read the stubs next to each prompt, and ask for something only the
   expected tool returns: which rows, not how many.
+- **The same answer on any day.** The model may know today's date. "Promise them an invoice by
+  Friday" made it stop and ask in the week when Friday was Christmas. Leave out weekdays, "this
+  month" and promises that a careful assistant would check first.
 - **One first step.** The model's first call to a tool that isn't stubbed decides the run. For
   "wrap it up and let them know", either order is defensible, so accept both or ask for one thing.
 - **Both sides of each confusable pair.** For tools A and B, write questions that need A where
@@ -194,7 +197,8 @@ runs. `--backend claude-code` uses the user's Claude plan; the default uses an A
 toolshift calibrate --config toolshift.yaml --snapshot .toolshift/main.json --repeats 1 --backend claude-code
 ```
 
-For each case the model gets wrong, work out which it is: a wrong expectation, a vague prompt,
+For each case the model gets wrong, work out which it is (when it picked no tool, the report
+quotes its answer, and `--json` has more of it): a wrong expectation, a vague prompt,
 a stub that led it astray, or a tool description that really does mislead. The last is a
 finding about the server and worth telling the user. Don't change `expect` to match what the
 model did just to turn it green; bring it to the user with your reading of it.

@@ -64,5 +64,6 @@ def test_an_edited_case_is_not_served_from_the_cache(tmp_path, monkeypatch):
 
 def test_text_a_pull_request_controls_cannot_format_the_comment():
     assert safe("check_references (description)") == "check_references (description)"
-    assert safe("x | **PASS** [a](http://b) <img>") == r"x \| \*\*PASS\*\* \[a\]\(http://b\) \<img\>"
+    assert safe("x | **PASS** [a](http://b) <img>") == (
+        r"x \| \*\*PASS\*\* \[a\]\(http:" "\u200b" r"//b\) \<img\>")  # and the link stays dead
     assert safe("two\nlines") == "two lines"

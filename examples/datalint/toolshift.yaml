@@ -1,5 +1,5 @@
 # toolshift suite for datalint-mcp (https://github.com/asma-hachaichi/datalint-mcp).
-# In v0.2 this file moves into the datalint repo. Until then, snapshot a datalint checkout:
+# It is meant to move into the datalint repo. Until then, snapshot a datalint checkout:
 #   toolshift snapshot --config examples/datalint/toolshift.yaml --server-dir ../datalint-mcp --out main.json
 #
 # datalint audits in a fixed order: load, then profile, then the checks the profile points

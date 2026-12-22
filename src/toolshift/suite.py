@@ -224,7 +224,7 @@ def affected(suite: Suite, change: ToolDiff) -> list[Case]:
 
     Adding or removing a tool, changing the server's instructions, or changing a setup tool
     everyone passes through can move any case, so all of them run. Otherwise only cases that expect a changed tool run. (Cases
-    where main picked a changed tool join in v0.2, once main's results are cached.)
+    that expect another tool but where main picked a changed one are not found yet.)
     """
     if change.empty:
         return []

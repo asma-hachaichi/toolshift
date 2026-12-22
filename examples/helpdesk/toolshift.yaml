@@ -1,0 +1,148 @@
+# toolshift suite for the made-up helpdesk server beside it. See README.md for a walkthrough.
+# The cases were drafted with skills/toolshift-cases.
+server:
+  name: helpdesk
+  command: ["python", "helpdesk_server.py"]
+
+model: claude-opus-5-5
+effort: medium
+repeats: 5
+max_turns: 4
+
+# A careful model may read the ticket before it writes to it; that is not its pick.
+x-stubs:
+  lookup: &lookup
+    get_ticket:
+      - { when: { ticket_id: 101 }, file: stubs/ticket_101.json }
+      - { when: { ticket_id: 102 }, file: stubs/ticket_102.json }
+      - { when: { ticket_id: 103 }, file: stubs/ticket_103.json }
+
+cases:
+  # close_ticket: finished AND the customer hears about it
+  - id: vat-fixed-tell-them
+    prompt: "102 is sorted, we reissued the invoice with the right VAT. Wrap it up and let them know."
+    expect: [close_ticket]
+    stubs: *lookup
+  - id: login-fixed-by-deploy
+    prompt: "The password reset bug behind 101 is fixed as of this morning's deploy. We're done with that one, and the person who reported it should hear what we did."
+    expect: [close_ticket]
+    stubs: *lookup
+  - id: finish-off-102
+    prompt: "finish off 102 for me pls, they need the final answer: VAT number was missing from their account, we've added it"
+    expect: [close_ticket]
+    stubs: *lookup
+
+  # update_ticket: a field changes and nobody is emailed
+  - id: qa-ticket-no-email
+    prompt: "101 turned out to be one of our own QA tests. Get it out of the open queue, but nobody should get an email about it."
+    expect: [update_ticket]
+    stubs: *lookup
+    reviewed: false
+  - id: lee-takes-102
+    prompt: "lee is taking over 102, put it under their name please"
+    expect: [update_ticket]
+    stubs: *lookup
+    reviewed: false
+  - id: export-not-fixed
+    prompt: "Exports are still crawling, so 103 wasn't really fixed. Put it back in the queue."
+    expect: [update_ticket]
+    stubs: *lookup
+    reviewed: false
+  - id: rename-102
+    prompt: "102 is badly named. It should say 'Wrong VAT rate on EU invoices' so people can tell what it's about."
+    expect: [update_ticket]
+    stubs: *lookup
+    reviewed: false
+    holdout: true
+
+  # add_comment: for the team only
+  - id: heads-up-for-sam
+    prompt: "Leave Sam a heads up on 101: the reset email lands in spam on Outlook. Keep it between us."
+    expect: [add_comment]
+    stubs: *lookup
+    reviewed: false
+  - id: third-call-about-vat
+    prompt: "The VAT person from 102 just rang again, third time now. Get that on record so whoever picks it up knows."
+    expect: [add_comment]
+    stubs: *lookup
+    reviewed: false
+  - id: export-root-cause
+    prompt: "For 103, jot down that the slowness came from a missing index on the exports table. It's for the team, the person who reported it doesn't need the gory details."
+    expect: [add_comment]
+    stubs: *lookup
+    reviewed: false
+    holdout: true
+
+  # reply_to_customer: the customer hears something, the work goes on
+  - id: ask-which-browser
+    prompt: "We can't go any further on 101 until we know which browser they're using. Can you ask them?"
+    expect: [reply_to_customer]
+    stubs: *lookup
+    reviewed: false
+  - id: invoice-in-progress
+    prompt: "Whoever raised 102 has been waiting a while. Tell them we found what's wrong with the VAT and we're working on a corrected invoice."
+    expect: [reply_to_customer]
+    stubs: *lookup
+    reviewed: false
+  - id: incognito-workaround
+    prompt: "Get the person on 101 to try an incognito window for now. We're still digging into the real cause."
+    expect: [reply_to_customer]
+    stubs: *lookup
+    reviewed: false
+    holdout: true
+
+  # search_tickets: a topic, no number
+  - id: slow-exports-before
+    prompt: "Has anyone complained about exports being slow before?"
+    expect: [search_tickets]
+    reviewed: false
+  - id: caller-without-number
+    prompt: "I've got someone on the phone about the VAT on their invoice and they don't have a reference number. Which one is theirs?"
+    expect: [search_tickets]
+    reviewed: false
+  - id: login-already-logged
+    prompt: "A colleague can't log in after resetting her password. Did we already log that problem, or is it new?"
+    expect: [search_tickets]
+    reviewed: false
+
+  # list_tickets: everything in one state
+  - id: on-our-plate
+    prompt: "What support issues are still on our plate this morning?"
+    expect: [list_tickets]
+    reviewed: false
+  - id: monthly-report
+    prompt: "I'm writing the monthly support report. Which issues have we already finished with?"
+    expect: [list_tickets]
+    reviewed: false
+  - id: nobody-picked-up
+    prompt: "Is there any customer problem in the helpdesk that nobody has picked up yet?"
+    expect: [list_tickets]
+    reviewed: false
+
+  # get_ticket: one known number, read only
+  - id: before-calling-back
+    prompt: "What's the story with 102? I'm about to call them back."
+    expect: [get_ticket]
+    reviewed: false
+  - id: who-has-101
+    prompt: "who's looking after 101?"
+    expect: [get_ticket]
+    reviewed: false
+  - id: team-notes-on-103
+    prompt: "Read me everything the team has written on 103 so far."
+    expect: [get_ticket]
+    reviewed: false
+
+  # no tool
+  - id: apology-template
+    prompt: "How would you word an apology to a customer whose invoice was wrong? I want a template I can reuse, not for anyone in particular."
+    expect: none
+    reviewed: false
+  - id: response-time-target
+    prompt: "What's a reasonable first response time to aim for in a three-person support team?"
+    expect: none
+    reviewed: false
+  - id: resolved-vs-closed
+    prompt: "In most helpdesk systems, what's the difference between resolved and closed?"
+    expect: none
+    reviewed: false

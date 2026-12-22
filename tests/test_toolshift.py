@@ -188,6 +188,7 @@ def test_no_tool_cases(tmp_path):
     suite = make_suite(tmp_path, ["{id: n, prompt: capital of France, expect: none}"])
     answer = ScriptedModel(lambda r: reply(block("text", text="Paris."), stop="end_turn"))
     assert run(answer, suite, "n").outcome == "pass"
+    assert run(answer, suite, "n").said == "Paris."
     assert run(ScriptedModel(loads_then_picks("find_duplicates")), suite, "n").outcome == "fail"
 
 
@@ -268,6 +269,34 @@ def test_matching_rates_with_few_runs_read_as_no_sign_of_change(tmp_path):
     text = report.render(suite, None, suite.cases, rows, base, head)
     assert "no change in tool choice" in text
     assert "as much as ±43 pts for find_duplicates" in text
+
+
+def test_a_missing_pick_shows_what_the_model_said(tmp_path):
+    suite = make_suite(tmp_path, ["{id: d, prompt: dupes, expect: [find_duplicates]}",
+                                  "{id: n, prompt: France, expect: none}"])
+    silent = {"d": [RunResult("d", "fail", said="Ask @sam, see https://x.io or www.x.io <b>")],
+              "n": [RunResult("n", "pass", said="Paris")]}
+    picked = {"d": [RunResult("d", "pass", ["find_duplicates"])], "n": silent["n"]}
+    text = report.render(suite, None, suite.cases, stats.compare(suite.cases, picked, silent),
+                         picked, silent)
+    assert "- d (main 0/1, this change 1/1): it said" in text and "Paris" not in text
+    # model text is untrusted in a PR comment: no mention, link or tag may survive
+    assert not any(live in text for live in ("@sam", "https://", "www.x", " <b>"))
+
+
+def test_unreviewed_cases_give_no_verdict(tmp_path, monkeypatch, capsys):
+    suite = make_suite(tmp_path, ["{id: d, prompt: p, expect: [find_duplicates], reviewed: false}"])
+    snapshot.save(snapshot.make([tool("find_duplicates")]), tmp_path / "s.json")
+
+    class Picks:
+        async def run(self, suite, case, snap):
+            return RunResult(case.id, "pass", ["find_duplicates"])
+    monkeypatch.setattr(cli, "_backend", lambda args, suite: (Picks(), "test"))
+    assert cli.main(["calibrate", "--config", str(suite.path), "--snapshot",
+                     str(tmp_path / "s.json")]) == 0
+    text = capsys.readouterr().out
+    assert "no case counts yet" in text and "not measured" in text
+    assert "Good:" not in text and "| Verdict |" not in text
 
 
 def test_no_system_prompt_option_drops_the_suite_prompt(tmp_path):

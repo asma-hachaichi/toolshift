@@ -7,7 +7,22 @@ can quietly change what the model does, while the code compiles and the tests pa
 runs the same prompts against your server's tools on the main branch and on your change, and
 tells you which tools now get picked more or less often, with a margin of error.
 
-> Status: v0.2: the command-line tool, and a GitHub Action that comments on pull requests.
+> Status: v0.3: the command-line tool, a GitHub Action that comments on pull requests, and a
+> skill that drafts the test cases.
+
+## What it catches
+
+On a small [helpdesk server](examples/helpdesk), we shortened one tool's description from
+"Close a ticket and email the customer the resolution." to "Close a ticket." No behavior
+changed, so ordinary tests would still pass. Claude stopped picking the tool:
+
+| Expected tool | Main | This change | Change | Verdict |
+| --- | --- | --- | --- | --- |
+| close_ticket | 100% (30/30) | 0% (0/30) | -100 ±16 pts | Changed |
+
+It wrote to the customer with another tool first instead. The [example](examples/helpdesk)
+shows how to repeat this. It is a strong case, chosen because the tools overlap: where a
+tool's name already says it all, the same kind of edit often changes little.
 
 ## How it works
 
@@ -156,7 +171,8 @@ cases:
 
 Write prompts in your users' words, not your tools' words: a prompt that says "find
 duplicates" matches `find_duplicates` by name and proves nothing. See
-[`examples/datalint`](examples/datalint) for a full suite.
+[`examples/helpdesk`](examples/helpdesk) for a server whose tools overlap, and
+[`examples/datalint`](examples/datalint) for a suite with setup tools and a system prompt.
 
 ## Development
 

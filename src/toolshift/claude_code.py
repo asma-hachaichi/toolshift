@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .runner import RunResult
+from .runner import MAX_SAID, RunResult
 from .suite import Case, Suite
 
 # Set by a Claude Code session this may be launched from; a child session must not see them.
@@ -177,6 +177,8 @@ class ClaudeCodeBackend:
                     run.detail = f"Claude Code ended with {event.get('subtype')}: " \
                                  f"{str(event.get('result') or '')[:200]}"
                     return True
+                if not picks:
+                    run.said = str(event.get("result") or "")[:MAX_SAID]
                 finished = True
                 break
 

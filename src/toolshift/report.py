@@ -11,17 +11,22 @@ from .suite import Case, Suite
 
 
 _PLAIN = re.compile(r"[A-Za-z0-9_.,:;()' -]*")
+_LINKS = re.compile(r"@|:(?=//)|www(?=\.)", re.IGNORECASE)
 _SPECIAL = re.compile(r"([\\`*_{}\[\]<>()#+!|~&-])")
 
 
-def safe(text: str) -> str:
+def safe(text: str, limit: int = 200) -> str:
     """Text a pull request controls (tool names, the change list), made inert in markdown.
 
     The report becomes a PR comment, so a tool named to look like a passing table row or a
     link must print as plain characters.
     """
-    text = " ".join(str(text).split())[:200]
-    return text if _PLAIN.fullmatch(text) else _SPECIAL.sub(r"\\\1", text)
+    text = " ".join(str(text).split())[:limit]
+    if _PLAIN.fullmatch(text) and "www." not in text.lower():
+        return text
+    # A backslash does not stop GitHub from linking URLs and notifying @names; a zero-width
+    # space does
+    return _LINKS.sub("\\g<0>\u200b", _SPECIAL.sub(r"\\\1", text))
 
 
 def _pct(k: int, n: int) -> str:
@@ -49,12 +54,18 @@ def render(suite: Suite, change: ToolDiff | None, cases: list[Case], rows: list[
     elif unclear:
         headline = (f"no confirmed change; {len(unclear)} group{'s' if len(unclear) > 1 else ''}"
                     " moved but need more runs")
-    else:
+    elif rows:
         headline = "no change in tool choice"
+    else:
+        headline = "no verdict, because no case counts yet"
     lines = [f"### {title}: {headline}", ""]
 
-    lines += ["| Expected tool | Main | This change | Change | Verdict |",
-              "| --- | --- | --- | --- | --- |"]
+    if rows:
+        lines += ["| Expected tool | Main | This change | Change | Verdict |",
+                  "| --- | --- | --- | --- | --- |"]
+    else:
+        lines.append("Every case that ran is a holdout or not reviewed yet, so nothing was "
+                     "compared. Remove `reviewed: false` from the cases you agree with.")
     for row in rows:
         lines.append(f"| {row.group} | {_pct(row.base_k, row.base_n)} | "
                      f"{_pct(row.head_k, row.head_n)} | {_pts(row)} | {row.verdict} |")
@@ -97,6 +108,24 @@ def render(suite: Suite, change: ToolDiff | None, cases: list[Case], rows: list[
             h = sum(r.outcome == "pass" for r in head.get(case.id, []))
             lines.append(f"- {case.id} ({why}): main {b}/{len(base.get(case.id, []))}, "
                          f"this change {h}/{len(head.get(case.id, []))}")
+
+    silent = []
+    for case in cases:
+        if case.expect is None:
+            continue
+        counted = [[r for r in side.get(case.id, []) if r.counted] for side in (base, head)]
+        none = [[r for r in runs if not r.picks] for runs in counted]
+        if any(none):
+            runs = none[1] + none[0]  # this change's answers first
+            said = next((r.said for r in runs if r.said), "")
+            why = f'it said "{safe(said, 400)}"' if said else runs[0].detail or "it said nothing"
+            silent.append(f"- {case.id} (main {len(none[0])}/{len(counted[0])}, this change "
+                          f"{len(none[1])}/{len(counted[1])}): {why}")
+    if silent:
+        lines += ["", "The model picked no tool where one was expected (one answer shown for each):",
+                  "", *silent[:10]]
+        if len(silent) > 10:
+            lines.append(f"- and {len(silent) - 10} more prompts")
 
     runs = _all_runs(base, head)
     odd = [r for r in runs if not r.counted]
