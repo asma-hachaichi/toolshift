@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.2
 
 - The Action's status no longer says "See the toolshift comment" when no questions were run and
   there is no comment. It says there was nothing to test.

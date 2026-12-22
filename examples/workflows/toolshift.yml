@@ -12,7 +12,7 @@ jobs:
   snapshot:
     runs-on: ubuntu-latest
     steps:
-      - uses: asma-hachaichi/toolshift/action/snapshot@v0.4.1
+      - uses: asma-hachaichi/toolshift/action/snapshot@v0.4.2
         with:
           config: toolshift.yaml
           install: pip install -e .   # whatever makes your suite's server command work
