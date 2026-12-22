@@ -77,7 +77,7 @@
     },
     {
       "name": "check_references",
-      "description": "Find orphans: values that point at rows missing from the referenced dataset, such as\norders whose customer does not exist.\n\nWithout column and references, checks every foreign key the database declares, plus links\nguessed from column names across loaded datasets (orders.customer_id -> customers.id).\n",
+      "description": "Deprecated: use check_keys instead. This tool will be removed in the next release.",
       "input_schema": {
         "type": "object",
         "properties": {
