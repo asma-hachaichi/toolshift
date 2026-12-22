@@ -138,8 +138,9 @@ def test_the_helpdesk_example_matches_its_server():
     snap, replies = asyncio.run(job())
     assert check(suite, snap)[0] == []
     assert [r.problem for r in replies] == ["", "", ""]
-    for reply in replies:  # the committed stubs are what the server really says
-        assert (folder / reply.call.save).read_text(encoding="utf-8") == reply.text
+    for reply in replies:  # the committed stubs say what the server says; mcp 2.4 spaces JSON differently
+        saved = (folder / reply.call.save).read_text(encoding="utf-8")
+        assert json.loads(saved) == json.loads(reply.text)
 
 
 def test_check_passes_the_example_suite():
