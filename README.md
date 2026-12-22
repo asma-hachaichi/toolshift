@@ -52,8 +52,9 @@ tool's name already says it all, the same kind of edit often changes little.
 ## Quick start
 
 ```shell
-pip install -e .
-# Snapshot main (from a second checkout) and your working copy
+pip install "git+https://github.com/asma-hachaichi/toolshift@v0.4.0"
+
+# In your server's repo: snapshot main (from a second checkout) and your working copy
 git worktree add ../myserver-main main
 toolshift snapshot --config toolshift.yaml --server-dir ../myserver-main --out main.json
 toolshift snapshot --config toolshift.yaml --out pr.json
