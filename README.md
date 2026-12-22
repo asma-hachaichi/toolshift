@@ -24,6 +24,12 @@ It wrote to the customer with another tool first instead. The [example](examples
 shows how to repeat this. It is a strong case, chosen because the tools overlap: where a
 tool's name already says it all, the same kind of edit often changes little.
 
+**On a real pull request:** [datalint](https://github.com/asma-hachaichi/datalint-mcp), a server
+that audits data files, runs toolshift on every pull request. To test it, we marked its
+`find_outliers` tool as deprecated on purpose. Every unit test passed, but asked "Are there any
+suspicious order amounts?", Claude went from picking the right tool 5 times out of 5 to never.
+[See the comment toolshift left](https://github.com/asma-hachaichi/datalint-mcp/pull/10#issuecomment-7950170657).
+
 ## How it works
 
 1. **Snapshot** each version of your server's tool list. This is the only step that starts
