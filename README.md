@@ -12,7 +12,7 @@ tells you which tools now get picked more or less often, with a margin of error.
 
 ## What it catches
 
-On a small [helpdesk server](examples/helpdesk), we shortened one tool's description from
+On a small [helpdesk server](https://github.com/asma-hachaichi/toolshift/tree/main/examples/helpdesk), we shortened one tool's description from
 "Close a ticket and email the customer the resolution." to "Close a ticket." No behavior
 changed, so ordinary tests would still pass. Claude stopped picking the tool:
 
@@ -20,7 +20,7 @@ changed, so ordinary tests would still pass. Claude stopped picking the tool:
 | --- | --- | --- | --- | --- |
 | close_ticket | 100% (30/30) | 0% (0/30) | -100 ±23 pts | Changed |
 
-It wrote to the customer with another tool first instead. The [example](examples/helpdesk)
+It wrote to the customer with another tool first instead. The [example](https://github.com/asma-hachaichi/toolshift/tree/main/examples/helpdesk)
 shows how to repeat this. It is a strong case, chosen because the tools overlap: where a
 tool's name already says it all, the same kind of edit often changes little.
 
@@ -58,7 +58,7 @@ suspicious order amounts?", Claude went from picking the right tool 5 times out 
 ## Quick start
 
 ```shell
-pip install "git+https://github.com/asma-hachaichi/toolshift@v0.4.0"
+pip install toolshift
 
 # In your server's repo: snapshot main (from a second checkout) and your working copy
 git worktree add ../myserver-main main
@@ -83,7 +83,7 @@ to see how much of the tool choice comes from it rather than from the tools.
 
 ## Let an AI assistant draft the cases
 
-[`skills/toolshift-cases`](skills/toolshift-cases/SKILL.md) is a skill that writes a first
+[`skills/toolshift-cases`](https://github.com/asma-hachaichi/toolshift/blob/main/skills/toolshift-cases/SKILL.md) is a skill that writes a first
 suite for your server: it reads the tools, finds the ones a model could mix up, records the
 setup tools' replies, drafts the questions and shows them to you for approval. In Claude Code,
 copy the folder into `~/.claude/skills/` and ask for "toolshift test cases for my MCP server".
@@ -137,8 +137,8 @@ This also works for pull requests from forks, which GitHub never gives secrets t
 Setup:
 
 1. Commit `toolshift.yaml` (and its stub files) to your default branch.
-2. Copy [`examples/workflows/toolshift.yml`](examples/workflows/toolshift.yml) and
-   [`toolshift-evaluate.yml`](examples/workflows/toolshift-evaluate.yml) into
+2. Copy [`examples/workflows/toolshift.yml`](https://github.com/asma-hachaichi/toolshift/blob/main/examples/workflows/toolshift.yml) and
+   [`toolshift-evaluate.yml`](https://github.com/asma-hachaichi/toolshift/blob/main/examples/workflows/toolshift-evaluate.yml) into
    `.github/workflows/`, set the snapshot job's `install` to whatever makes your server's
    command work, and merge them to the default branch.
 3. Add one repository secret: `ANTHROPIC_API_KEY`, or `CLAUDE_CODE_OAUTH_TOKEN` from
@@ -188,8 +188,8 @@ cases:
 
 Write prompts in your users' words, not your tools' words: a prompt that says "find
 duplicates" matches `find_duplicates` by name and proves nothing. See
-[`examples/helpdesk`](examples/helpdesk) for a server whose tools overlap, and
-[`examples/datalint`](examples/datalint) for a suite with setup tools and a system prompt.
+[`examples/helpdesk`](https://github.com/asma-hachaichi/toolshift/tree/main/examples/helpdesk) for a server whose tools overlap, and
+[`examples/datalint`](https://github.com/asma-hachaichi/toolshift/tree/main/examples/datalint) for a suite with setup tools and a system prompt.
 
 ## Development
 

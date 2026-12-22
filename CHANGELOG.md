@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- On PyPI: `pip install toolshift`. No change in how it works.
+
 ## 0.4.0
 
 - `toolshift run` adds runs by itself where a result is unclear: a group that moved but could

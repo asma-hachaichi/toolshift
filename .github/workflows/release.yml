@@ -1,10 +1,12 @@
 name: release
 
-# Push a tag like v0.1.0 to test, build and publish that version as a GitHub release, with
-# the wheel and source archive attached and its CHANGELOG.md section as the notes.
+# Push a tag like v0.1.0 to test and build that version, publish it to PyPI, then make a GitHub
+# release with the wheel and source archive attached and its CHANGELOG.md section as the notes.
 #
-# Not on PyPI yet: publishing there would make the code public while the repo is private.
-# Add a PyPI job when the repo goes public.
+# PyPI knows this workflow as a trusted publisher, so there is no token to store. Its settings
+# there must match exactly: owner asma-hachaichi, repository toolshift, workflow release.yml, no
+# environment. If they don't, the PyPI job fails with "invalid-publisher" and nothing is
+# published: correct them on PyPI and re-run the failed jobs.
 on:
   push:
     tags: ["v*"]
@@ -54,8 +56,19 @@ jobs:
             dist/
             notes.md
 
-  github-release:
+  pypi:
     needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write  # proves to PyPI which workflow this is
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  github-release:
+    needs: pypi
     runs-on: ubuntu-latest
     permissions:
       contents: write  # create the release
